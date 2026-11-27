@@ -686,7 +686,17 @@ Thay đổi: `core/src/layernorm.cpp` (kernel hai lượt có hiệu chỉnh tru
 
 Đã kiểm tra (máy dev x86, ORT 1.32 Python, thư viện biên dịch với header ORT 1.27): 13 độ dài hàng (kể cả đuôi lẻ), trung bình lệch 1000 và −50, hàng hằng số, tại chỗ; so với `LayerNormalization` gốc của ORT trên model giả: khớp ở 2e-5; model RF-DETR thật: 51 nút được thay, 0 bỏ qua, đầu ra chênh tối đa 4,9e-4 (dets) và 7,5e-4 (logit, thang tối đa 8,7), hữu hạn. Biên dịch cho ppc64le bằng clang: vòng lặp sinh `xvaddsp`, `xvsubsp`, `xvmulsp`, `xvmaddasp`, `lxv`, `stxv` (VSX thật). Trên x86 thời gian một frame gần như không đổi (257 so với 251 ms), điều dự kiến vì LayerNorm của ORT trên x86 đã vector hóa; không suy ra gì cho Power.
 
-**Chưa biết:** nó nhanh hơn bao nhiêu trên Power11, và detection sau decode có giữ nguyên không. Cần A/B xen kẽ trên server và gate `compare_detections.py`.
+**Kết quả trên Power11 [ĐC]** (`runs/ab-vsxln`): replay clip 400 frame, binary `build-power-camera`, 1 worker × 4 thread, `allow_spinning=1`, FP32, 6 lượt xen kẽ (F,L,L,F,F,L), 400 mẫu mỗi lượt. F = ORT `LayerNormalization`, L = `VsxLayerNorm` (51 nút được thay).
+
+| | FPS | Inference p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---|---|---|---|
+| F | 4,33 ± 0,04 | 219,3 ± 0,9 | 221,2 ± 1,0 | 240,6 ± 17,4 |
+| **L** | **5,16 ± 0,03** | **181,4 ± 1,4** | **184,5 ± 0,7** | **203,5 ± 15,5** |
+| Thay đổi | **+19%** | **−17,3% (−38 ms)** | −16,6% | −15,4% |
+
+Mức tiết kiệm 38 ms gần bằng phần LayerNorm đã đo ở mục 6.2c (khoảng 16% của 219 ms, tức khoảng 35 ms). Suy ra (chưa xác nhận bằng `perf`) chi phí LayerNorm gần như biến mất.
+
+**Chất lượng so với bản dùng ORT LayerNorm** (`compare_detections.py`, chế độ khớp tuyệt đối, `iou_min=0,99`, `score_tol=1e-3` mặc định): 400 frame so sánh, **399 khớp hoàn toàn**, 5765/5765 detection ghép được, không thiếu và không thừa, IoU nhỏ nhất 0,9992, chênh score lớn nhất 0,00119. Cổng báo `passed: false` chỉ vì một detection có chênh score 1,19e-3, vượt `score_tol` mặc định 1e-3. **Ngưỡng mặc định đặt từ trước; không được nới nó sau khi thấy kết quả rồi coi là "đạt ngưỡng đã chốt".** Điều nói được là tập detection giống hệt và score chỉ khác ở chữ số thập phân thứ ba, đúng như dự kiến cho sai khác số học khi đổi thứ tự cộng. Chưa có `perf` sau thay đổi và chưa đo trên camera live.
 
 ### 6.3 Hạng mục phân tích ứng với từng hotspot
 
