@@ -698,6 +698,35 @@ Mức tiết kiệm 38 ms gần bằng phần LayerNorm đã đo ở mục 6.2c 
 
 **Chất lượng so với bản dùng ORT LayerNorm** (`compare_detections.py`, chế độ khớp tuyệt đối, `iou_min=0,99`, `score_tol=1e-3` mặc định): 400 frame so sánh, **399 khớp hoàn toàn**, 5765/5765 detection ghép được, không thiếu và không thừa, IoU nhỏ nhất 0,9992, chênh score lớn nhất 0,00119. Cổng báo `passed: false` chỉ vì một detection có chênh score 1,19e-3, vượt `score_tol` mặc định 1e-3. **Ngưỡng mặc định đặt từ trước; không được nới nó sau khi thấy kết quả rồi coi là "đạt ngưỡng đã chốt".** Điều nói được là tập detection giống hệt và score chỉ khác ở chữ số thập phân thứ ba, đúng như dự kiến cho sai khác số học khi đổi thứ tự cộng. Chưa có `perf` sau thay đổi và chưa đo trên camera live.
 
+### 6.2q Sau VsxLayerNorm: `perf` và camera live ([ĐC])
+
+**`perf`** (`perf record -F 999 -p <PID>` trên `rfdetr_camera`, replay, FP32, 1 worker × 4 thread, `allow_spinning=1`, không call graph, cấu hình VsxLayerNorm):
+
+| Symbol | % chu kỳ | Trước (mục 6.2c, spinning tắt) |
+|---|---|---|
+| `MlasSgemmKernelPOWER10` | **51,61** | 46,36 |
+| `L_Rows8` | 6,25 | 7,10 |
+| `ThreadPool::RunInParallel` (hai mục: 12,88 và 1,45) | 14,33 | 3,49 (spinning tắt, không so trực tiếp) |
+| `MlasErfKernel` + `MlasGeluErfKernel` | 6,54 + 0,69 = 7,23 | 5,51 + 1,43 = 6,94 |
+| `MlasComputeSumExpF32Kernel` + `MlasReduceMaximumF32Kernel` + `MlasComputeSoftmaxOutputF32Kernel` | 5,72 + 1,04 + 0,51 = 7,27 | 4,90 + 0,97 + 0,50 = 6,37 |
+| **`rfdetr::layer_norm_rows`** (`librfdetr_ops.so`) | **2,07** | LayerNorm của ORT: 16,39 |
+| `onnxruntime::Add<float>` | 1,76 | |
+
+LayerNorm giảm từ khoảng 16,4% chu kỳ xuống 2,1%, và phần chu kỳ SGEMM tăng tương ứng (51,6% so với 46,4%) vì tổng chu kỳ mỗi frame giảm. Nhóm GEMM MMA (`MlasSgemmKernelPOWER10` cộng `L_Rows8`) khoảng 57,9%. Phần không MMA còn lại: chờ giữa các thread khoảng 14%, GELU/Erf khoảng 7%, Softmax khoảng 7%, các phép nhỏ khác.
+
+**Camera live**, 3 mảnh × 4 thread, FP32, `allow_spinning=1`, `queue_capacity=1`, VsxLayerNorm, 60 giây, một lượt (so với lượt live `queue_capacity=1` trước đó với ORT LayerNorm; hai lượt live khác nhau chịu nhiễu của cảnh):
+
+| | ORT LayerNorm | VsxLayerNorm |
+|---|---|---|
+| Frame nhận / xử lý / bỏ | 1494 / 679 / — | 1495 / 819 / 676 (45,2%) |
+| **FPS xử lý** | khoảng 11,1 | **13,32** |
+| Inference p50 / p95 / p99 (ms) | 244,0 / 317,8 / 369,3 | **200,8 / 244,0 / 303,1** |
+| **Đọc frame đến kết quả p50 / p95 / max (ms)** | 358,7 / 440,1 / 578,9 | **315,6 / 383,4 / 723,9** |
+| Khoảng cách giữa hai kết quả p50 / p95 / max (ms) | 75 / 214 / 275 | **54 / 177 / 235** |
+| Lỗi, kết nối lại, frame trùng | 0, 0, 0 | 0, 0, 0 |
+
+Một camera live ra 13,3 FPS, mượt hơn (khoảng cách p95 177 ms) và trễ thấp hơn (p50 316 ms). Giá trị `max` của độ trễ đọc đến kết quả (724 ms) cao hơn lượt trước (579 ms); một giá trị cực đại từ một lượt không đủ để kết luận đuôi xấu đi, p95 và p99 đều thấp hơn.
+
 ### 6.3 Hạng mục phân tích ứng với từng hotspot
 
 | Chủ đề | Cách đo | Khi nào hành động |
