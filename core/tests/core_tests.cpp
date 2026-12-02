@@ -4,6 +4,7 @@
 #include "rfdetr/layernorm.hpp"
 #include "rfdetr/gemm.hpp"
 #include "rfdetr/preprocess.hpp"
+#include "rfdetr/video_merge.hpp"
 #include "rfdetr/placement.hpp"
 #include "rfdetr/yolo.hpp"
 #include <cerrno>
@@ -118,6 +119,24 @@ void layer_norm() {
     rfdetr::layer_norm_rows(b.data(), s.data(), nullptr, out.data(), 1, 16, 1e-5f);
     for (std::size_t i = 0; i < 16; ++i) require(a[i] == out[i], "In-place LayerNorm must match out-of-place");
     throws([&] { rfdetr::layer_norm_rows(x.data(), scale.data(), nullptr, y.data(), 1, 0, 1e-5f); });
+}
+void video_merge() {
+    // Three shard files, each ordered by completion time; the merged video follows global time.
+    const std::vector<std::vector<double>> times{{1.0, 4.0, 7.0}, {2.0, 3.0}, {}, {0.5, 9.0}};
+    const auto order = rfdetr::merge_order(times);
+    require(order.size() == 7, "Merge keeps every frame");
+    std::vector<std::size_t> next(times.size(), 0);
+    double last = -1;
+    for (const auto& item : order) {
+        require(item.index == next[item.source]++, "Frames of one file must stay in file order");
+        require(times[item.source][item.index] >= last, "Merged order must follow time");
+        last = times[item.source][item.index];
+    }
+    require(order.front().source == 3 && order.back().source == 3, "First and last frame");
+    // Out-of-order times inside one file cannot reorder that file (it is read sequentially).
+    const auto stuck = rfdetr::merge_order({{5.0, 1.0}, {3.0}});
+    require(stuck[0].source == 1 && stuck[1].source == 0 && stuck[1].index == 0 && stuck[2].index == 1, "Sequential read");
+    require(rfdetr::merge_order({}).empty(), "No files");
 }
 void frame_shards() {
     // Shards of one camera must partition the frame sequence: every index goes to exactly one shard.
@@ -245,7 +264,7 @@ void shared_rhs(rfdetr::GemmBackend backend) {
 
 int main() {
     try {
-        queues(); adapter(); yolo(); frame_shards(); layer_norm(); packed_alignment(); gemm(rfdetr::GemmBackend::reference); shared_rhs(rfdetr::GemmBackend::reference);
+        queues(); adapter(); yolo(); frame_shards(); video_merge(); layer_norm(); packed_alignment(); gemm(rfdetr::GemmBackend::reference); shared_rhs(rfdetr::GemmBackend::reference);
         require(!rfdetr::allowed_cpus().empty(), "Empty effective cpuset");
         throws([] { rfdetr::bind_cpus({-1}); });
         memory_binding(); capture_binding();

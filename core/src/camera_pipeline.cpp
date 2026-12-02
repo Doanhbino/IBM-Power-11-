@@ -7,11 +7,13 @@
 #include "rfdetr/preprocess.hpp"
 #include "rfdetr/yolo.hpp"
 #include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 #include <opencv2/videoio.hpp>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <csignal>
 #include <exception>
 #include <filesystem>
@@ -97,6 +99,84 @@ struct Camera {
         : id(std::move(name)), source(std::move(path)),
           queue(capacity, live ? rfdetr::QueuePolicy::drop_oldest : rfdetr::QueuePolicy::block) {}
     ~Camera() { queue.cancel(); if (capture.joinable()) capture.join(); }
+};
+
+struct AnnotatedFrame {
+    cv::Mat image;
+    std::vector<rfdetr::Detection> detections;
+    double completed_s;
+    std::size_t id;
+};
+
+void draw(cv::Mat& image, const std::vector<rfdetr::Detection>& detections, const std::vector<std::string>& names) {
+    static const cv::Scalar colours[] = {{0, 200, 255}, {0, 255, 0}, {255, 120, 0}, {0, 0, 255}, {255, 0, 255}};
+    const int thickness = std::max(1, image.cols / 640);
+    const double scale = std::max(0.4, image.cols / 2200.0);
+    for (const auto& detection : detections) {
+        const auto slot = static_cast<std::size_t>(detection.class_slot);
+        const auto& colour = colours[slot % 5];
+        const cv::Point top(static_cast<int>(detection.xyxy[0]), static_cast<int>(detection.xyxy[1]));
+        const cv::Point bottom(static_cast<int>(detection.xyxy[2]), static_cast<int>(detection.xyxy[3]));
+        cv::rectangle(image, top, bottom, colour, thickness);
+        char score[16];
+        std::snprintf(score, sizeof score, " %.2f", static_cast<double>(detection.score));
+        const std::string label = (slot < names.size() ? names[slot] : "class " + std::to_string(slot)) + score;
+        cv::putText(image, label, cv::Point(top.x, std::max(14, top.y - 4)), cv::FONT_HERSHEY_SIMPLEX, scale, colour, thickness);
+    }
+}
+
+// Draws and encodes on its own thread so inference never waits for the encoder: live runs drop the oldest frame
+// when the encoder falls behind, replay blocks. One MJPG file and one time index per camera.
+class VideoRecorder {
+public:
+    VideoRecorder(const std::filesystem::path& out, const std::string& camera, std::vector<std::string> names, bool live,
+                  std::vector<int> cpus, std::vector<int> permitted)
+        : video_((out / ("annotated-" + camera + ".avi")).string()), index_(out / ("annotated-" + camera + ".csv")),
+          names_(std::move(names)), queue_(32, live ? rfdetr::QueuePolicy::drop_oldest : rfdetr::QueuePolicy::block) {
+        if (!index_) throw std::runtime_error("Cannot open video index");
+        index_ << "video_frame,frame_id,completed_monotonic_s\n" << std::setprecision(12);
+        thread_ = std::thread([this, cpus = std::move(cpus), permitted = std::move(permitted)] { run(cpus, permitted); });
+    }
+    ~VideoRecorder() { queue_.cancel(); if (thread_.joinable()) thread_.join(); }
+    void push(AnnotatedFrame frame) { queue_.push(std::move(frame)); }
+    void finish() {  // drains the queue, closes the file and reports a failed encoder
+        queue_.close();
+        if (thread_.joinable()) thread_.join();
+        if (error_) std::rethrow_exception(error_);
+    }
+    std::size_t written() const { return written_; }
+    std::size_t dropped() const { return queue_.stats().dropped; }
+private:
+    void run(const std::vector<int>& cpus, const std::vector<int>& permitted) {
+        try {
+            if (!cpus.empty()) rfdetr::bind_cpus(cpus, permitted);
+            cv::VideoWriter writer;
+            for (;;) {
+                auto item = queue_.try_pop();
+                if (!item) {
+                    const auto state = queue_.stats();
+                    if (state.closed && state.pending == 0) break;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                    continue;
+                }
+                draw(item->image, item->detections, names_);
+                if (!writer.isOpened() && !writer.open(video_, cv::VideoWriter::fourcc('M', 'J', 'P', 'G'), 10.0, item->image.size()))
+                    throw std::runtime_error("Cannot open video writer");
+                writer.write(item->image);
+                index_ << written_ << ',' << item->id << ',' << item->completed_s << '\n';
+                ++written_;
+            }
+            writer.release();
+            index_.close();
+        } catch (...) { error_ = std::current_exception(); queue_.cancel(); }
+    }
+    std::string video_;
+    std::ofstream index_;
+    std::vector<std::string> names_;
+    rfdetr::BoundedQueue<AnnotatedFrame> queue_;
+    std::size_t written_{0};
+    std::exception_ptr error_;
+    std::thread thread_;
 };
 
 }  // namespace
@@ -223,6 +303,13 @@ int rfdetr::run_camera_worker(const std::filesystem::path& config_path,
         }
     }
     if (cameras.empty()) throw std::invalid_argument("No cameras configured");
+    std::vector<std::unique_ptr<VideoRecorder>> recorders;   // empty unless session.save_video = 1
+    if (integer(cfg, "save_video", 0) == 1) {
+        std::vector<std::string> names;
+        for (const auto& name : cfg["class_names"]) names.push_back(static_cast<std::string>(name));
+        for (const auto& camera : cameras)
+            recorders.push_back(std::make_unique<VideoRecorder>(out, camera->id, names, live, capture_cpus, permitted_cpus));
+    }
     std::ofstream samples(out / "samples.csv"), detections(out / "detections.jsonl");
     if (!samples || !detections) throw std::runtime_error("Cannot open output streams");
     samples << "camera_id,frame_id,source_pts_ms,received_monotonic_s,completed_monotonic_s,capture_ms,queue_age_ms,preprocess_ms,inference_ms,postprocess_ms,receive_to_result_ms,read_to_result_ms,detections\n";
@@ -336,6 +423,8 @@ int rfdetr::run_camera_worker(const std::filesystem::path& config_path,
                         }
                         detections << "]}\n";
                         if (!samples || !detections) throw std::runtime_error("Output write failed");
+                        // Pushed under the same lock so the video index follows completion order.
+                        if (!recorders.empty()) recorders[index]->push({std::move(frame->image), decoded, stamp(end), frame->id});
                     }
                     break; // One frame per scheduling turn; round-robin fairness.
                 }
@@ -362,6 +451,7 @@ int rfdetr::run_camera_worker(const std::filesystem::path& config_path,
         run_session(0);
         for (auto& consumer : consumers) consumer.join();
         if (consumer_error) std::rethrow_exception(consumer_error);
+        for (auto& recorder : recorders) recorder->finish();
         finish();
     } catch (...) { finish(); throw; }
     samples.close(); detections.close();
@@ -378,15 +468,19 @@ int rfdetr::run_camera_worker(const std::filesystem::path& config_path,
         << "active_elapsed_s" << active_s << "shutdown_ms" << ms(Clock::now() - last_completed)
         << "profile_path" << model->ort.end_profile() << "cameras" << "[";
     std::size_t processed = 0;
-    for (const auto& camera : cameras) {
+    for (std::size_t position = 0; position < cameras.size(); ++position) {
+        const auto& camera = cameras[position];
         const auto state = camera->queue.stats();
+        const std::size_t video_written = recorders.empty() ? 0 : recorders[position]->written();
+        const std::size_t video_dropped = recorders.empty() ? 0 : recorders[position]->dropped();
         processed += camera->processed;
         result << "{" << "id" << camera->id << "frame_stride" << static_cast<int>(camera->shard.stride)
             << "frame_offset" << static_cast<int>(camera->shard.offset) << "received" << static_cast<double>(camera->received)
             << "processed" << static_cast<double>(camera->processed) << "queue_dropped" << static_cast<double>(state.dropped)
             << "shutdown_rejected" << static_cast<double>(camera->received - state.accepted)
             << "expired" << static_cast<double>(camera->expired) << "errors" << static_cast<double>(camera->errors)
-            << "reconnects" << static_cast<double>(camera->reconnects) << "high_watermark" << static_cast<int>(state.high_watermark) << "}";
+            << "reconnects" << static_cast<double>(camera->reconnects) << "high_watermark" << static_cast<int>(state.high_watermark)
+            << "video_frames_written" << static_cast<double>(video_written) << "video_frames_dropped" << static_cast<double>(video_dropped) << "}";
     }
     result << "]" << "images" << static_cast<double>(processed) << "throughput_fps" << (active_s > 0 ? processed / active_s : 0.0)
         << "timing_scope" << "capture threads start to last decoded result; warmup excluded; includes capture startup and output IO; not sensor-to-result or steady-state"

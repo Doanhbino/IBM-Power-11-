@@ -265,6 +265,17 @@ class CameraService(unittest.TestCase):
         self.assertNotIn('inference_sessions', w)
         self.assertEqual(len(w['cpus']), 2)
 
+    def test_video_keys_are_validated_and_passed(self):
+        self.session.update(save_video=1, class_names=['Car', 'Motorcycle'])
+        out = validate_config(self.config(self.worker([0, 1], 0, 'a')), ROWS)[0]
+        self.assertEqual((out['save_video'], out['class_names']), (1, ['Car', 'Motorcycle']))
+        for key, bad in (('save_video', 2), ('save_video', 'yes'), ('class_names', []), ('class_names', 'Car'),
+                         ('class_names', ['Car', '']), ('class_names', ['Car', 3])):
+            self.session.update(save_video=1, class_names=['Car'])
+            self.session[key] = bad
+            with self.assertRaises(ValueError, msg=(key, bad)):
+                validate_config(self.config(self.worker([0, 1], 0, 'a')), ROWS)
+
     def test_worker_plan_preserves_model_keys(self):
         config = self.config(self.worker([], 0, 'a'), self.worker([], 0, 'b', **YOLO))
         planned = place(config, ROWS, threads=2, smt_limit=1, max_workers=4)['workers']

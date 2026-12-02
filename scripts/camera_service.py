@@ -45,6 +45,12 @@ def validate_model_session(session):
     positive_integer(session.get('warmup', 10), 'warmup', 0)
     if 'allow_spinning' in session and session['allow_spinning'] not in (0, 1):
         raise ValueError('allow_spinning must be 0 or 1')
+    if 'save_video' in session and session['save_video'] not in (0, 1):
+        raise ValueError('save_video must be 0 or 1')
+    if 'class_names' in session:
+        names = session['class_names']
+        if not isinstance(names, list) or not names or not all(isinstance(name, str) and name for name in names):
+            raise ValueError('class_names must be a nonempty list of nonempty strings')
     if 'custom_ops_library' in session:
         library = session['custom_ops_library']
         if not isinstance(library, str) or not library or not Path(library).is_file():

@@ -69,6 +69,16 @@ python scripts/replace_layernorm.py --model <model.onnx> --output <model>_vsxln.
 
 `replace_layernorm.py` chỉ thay các nút thay được chính xác (axis -1, float32, đầu ra Mean/InvStdDev không dùng) và ghi manifest có hash. Model đã viết lại **chỉ chạy được khi thư viện custom op được nạp**; `camera_service.py` kiểm thư viện tồn tại và ghi hash vào `run.json`. Chưa đo lợi ích trên Power11 (xem tài liệu thiết kế mục 6.2p).
 
+## Lưu video kết quả suy luận
+
+Đặt `session.save_video=1` và (tùy chọn) `session.class_names` theo thứ tự class slot của checkpoint (RF-DETR giao thông: `["Car", "Motorcycle", "Primitive_Vehicle", "person"]`, đọc từ checkpoint). Mỗi worker vẽ box, nhãn và score lên đúng những frame nó đã suy luận rồi ghi `worker-XX/annotated-<camera>.avi` (MJPG) cùng chỉ mục thời gian `.csv`. Vẽ và nén chạy trên thread riêng (trên `capture_cpus` nếu có); ở chế độ live nếu nén không kịp thì bỏ frame cũ nhất, ghi số lượng vào `result.json` (`video_frames_written`, `video_frames_dropped`). Sau khi chạy:
+
+```bash
+build-power-camera/render_video runs/<chiến-dịch>     # tạo runs/<chiến-dịch>/video-<camera>.avi
+```
+
+`render_video` ghép các mảnh của một camera theo thời điểm có kết quả; tốc độ phát bằng tốc độ kết quả trung bình, nên video chỉ gồm những frame đã suy luận (không phải đủ 25 FPS của camera) và thứ tự giữa các mảnh có thể lệch vài chục mili giây. Nén video tốn CPU nên FPS suy luận có thể thấp hơn khi bật. Video chứa hình người và phương tiện, và dung lượng lớn: chỉ bật khi cần, giữ trong thư mục có quyền hạn chế.
+
 ## Hai loại model (RF-DETR / YOLO11)
 
 Mỗi worker chọn model bằng `session.model_type` (`rfdetr` mặc định, hoặc `yolo11`). Config mẫu giao thông 4 lớp (Car, Motorcycle, Primitive_Vehicle, person):
