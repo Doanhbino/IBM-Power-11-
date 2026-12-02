@@ -727,6 +727,25 @@ LayerNorm giảm từ khoảng 16,4% chu kỳ xuống 2,1%, và phần chu kỳ 
 
 Một camera live ra 13,3 FPS, mượt hơn (khoảng cách p95 177 ms) và trễ thấp hơn (p50 316 ms). Giá trị `max` của độ trễ đọc đến kết quả (724 ms) cao hơn lượt trước (579 ms); một giá trị cực đại từ một lượt không đủ để kết luận đuôi xấu đi, p95 và p99 đều thấp hơn.
 
+### 6.2r Hình dạng worker × thread × session, cùng 12 thread ([ĐC], `runs/ab-shape`, `runs/ab-shape-long`)
+
+FP32, VsxLayerNorm, `allow_spinning=1`, replay một camera. A = 3 worker × 4 thread (`--shards 3`), B = 6 × 2, C = 12 × 1, D = 2 worker × 6 session × 1 thread (`--shards 2 --sessions 6`, 2 kết nối).
+
+**Clip 400 frame (12 lượt), FPS trên toàn cửa sổ:** A 13,00 ± 0,46; B 12,39 ± 0,18; C 10,96 ± 0,69; D 12,65 ± 0,35. Chỉ số này làm các cấu hình nhiều worker bị thiệt vì worker khởi động lệch nhau (A 2,3–2,5 s, C 7,7–12,7 s). FPS trong khoảng mọi worker cùng chạy: A khoảng 15,0; B 15,9; C 15,9; D 15,5.
+
+**Clip 1600 frame (9 lượt xen kẽ), FPS trên toàn cửa sổ (chỉ số chốt trước):**
+
+| | FPS | Inference p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---|---|---|---|
+| A (3 × 4) | 13,69 ± 0,93 | **188,4** | **215,5** | **256,1** |
+| C (12 × 1) | 13,97 ± 0,06 (+2,0%, trong nhiễu) | 726,5 | 750,4 | 765,0 |
+| D (2 × 6 session) | **14,98 ± 0,13 (+9,4%)** | 725,5 | 835,7 | 904,4 |
+
+- D vượt ngưỡng 3,5% so với A; hiệu khoảng 2 lần sai số chuẩn vì A dao động mạnh (độ lệch 0,93), nên độ tin cậy vừa phải. C không khác A.
+- Độ trễ mỗi frame của D và C gấp khoảng 3,9 lần A: một frame trên 1 thread mất 726 ms, trên 4 thread 188 ms (gần tuyến tính khi bật spinning).
+- Ước lượng trước đó (14–17 FPS cho 12 × 1) không đạt ở đầu cao.
+- **Chưa kiểm trên camera live** cho D.
+
 ### 6.3 Hạng mục phân tích ứng với từng hotspot
 
 | Chủ đề | Cách đo | Khi nào hành động |
