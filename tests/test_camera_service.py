@@ -218,6 +218,53 @@ class CameraService(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_config(self.config(self.worker([0, 1], 0, 'a')), ROWS)
 
+    def test_inference_sessions_need_threads_times_sessions_cpus(self):
+        ok = self.worker([0, 1, 2, 3], 0, 'a', inference_sessions=2)          # threads=2 x 2 sessions = 4 CPUs
+        out = validate_config(self.config(ok), ROWS)
+        self.assertEqual(out[0]['inference_sessions'], 2)
+        for bad in (3, 0, -1, '2', True):
+            with self.assertRaises(ValueError):
+                validate_config(self.config(self.worker([0, 1, 2, 3], 0, 'a', inference_sessions=bad)), ROWS)
+        with self.assertRaises(ValueError):                                       # 4 CPUs cannot hold 3 sessions x 2 threads
+            validate_config(self.config(self.worker([0, 1, 2, 3], 0, 'a', inference_sessions=3)), ROWS)
+
+    def test_inference_sessions_default_absent_and_one_is_dropped(self):
+        self.assertNotIn('inference_sessions', validate_config(self.config(self.worker([0, 1], 0, 'a')), ROWS)[0])
+        one = validate_config(self.config(self.worker([0, 1], 0, 'a', inference_sessions=1)), ROWS)[0]
+        self.assertNotIn('inference_sessions', one)
+
+    def test_inference_sessions_incompatible_with_profiling(self):
+        self.session['profile'] = 1
+        with self.assertRaises(ValueError):
+            validate_config(self.config(self.worker([0, 1, 2, 3], 0, 'a', inference_sessions=2)), ROWS)
+
+    def test_worker_plan_sessions_widen_the_cpu_block(self):
+        config = self.config(dict(cpus=[], threads=1, sources=[dict(id='cam', source=str(self.video))]))
+        w = place(config, ROWS, threads=1, smt_limit=1, max_workers=1, sessions=6)['workers'][0]
+        self.assertEqual((len(w['cpus']), w['threads'], w['inference_sessions']), (6, 1, 6))
+        self.assertEqual({ROWS[c]['node'] for c in w['cpus']}, {w['numa_node']})
+        validate_config(dict(binary='b', session=self.session, workers=[w]), ROWS)
+
+    def test_worker_plan_sessions_with_shards_and_capture_stay_disjoint(self):
+        config = self.config(dict(cpus=[], threads=1, sources=[dict(id='cam', source=str(self.video))]))
+        workers = place(config, ROWS, threads=1, smt_limit=1, max_workers=2, shards=2, sessions=3, capture_cpus=1)['workers']
+        self.assertEqual(len(workers), 2)
+        used = [c for w in workers for c in w['cpus'] + w['capture_cpus']]
+        self.assertEqual(len(used), len(set(used)))
+        self.assertTrue(all(len(w['cpus']) == 3 and len(w['capture_cpus']) == 1 for w in workers))
+        validate_config(dict(binary='b', session=self.session, workers=workers), ROWS)
+
+    def test_worker_plan_sessions_reject_node_too_small(self):
+        config = self.config(dict(cpus=[], threads=1, sources=[dict(id='cam', source=str(self.video))]))
+        with self.assertRaises(ValueError):
+            place(config, ROWS, threads=1, smt_limit=1, max_workers=1, sessions=9)   # a node has 8 CPUs
+
+    def test_worker_plan_default_sessions_unchanged(self):
+        config = self.config(dict(cpus=[], threads=2, sources=[dict(id='cam', source=str(self.video))]))
+        w = place(config, ROWS, threads=2, smt_limit=1, max_workers=1)['workers'][0]
+        self.assertNotIn('inference_sessions', w)
+        self.assertEqual(len(w['cpus']), 2)
+
     def test_worker_plan_preserves_model_keys(self):
         config = self.config(self.worker([], 0, 'a'), self.worker([], 0, 'b', **YOLO))
         planned = place(config, ROWS, threads=2, smt_limit=1, max_workers=4)['workers']

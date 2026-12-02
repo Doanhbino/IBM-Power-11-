@@ -100,8 +100,13 @@ def validate_config(config, rows):
                 raise ValueError('capture_cpus must be disjoint from every worker and capture CPU mask')
             used.update(capture)
         threads = positive_integer(worker['threads'], 'threads')
-        if threads > len(cpus):
-            raise ValueError('ORT threads exceed worker CPU mask')
+        sessions = worker.get('inference_sessions', 1)
+        if not isinstance(sessions, int) or isinstance(sessions, bool) or sessions < 1:
+            raise ValueError('inference_sessions must be a positive integer')
+        if threads * sessions > len(cpus):
+            raise ValueError('ORT threads x inference_sessions exceed worker CPU mask')
+        if sessions > 1 and common.get('profile', 0):
+            raise ValueError('inference_sessions > 1 cannot be combined with profile (sessions would share one profile file)')
         node = worker.get('numa_node')
         if node is not None:
             positive_integer(node, 'numa_node', 0)
@@ -133,6 +138,8 @@ def validate_config(config, rows):
             cfg['numa_node'] = node
         if capture is not None:
             cfg['capture_cpus'] = sorted(capture)
+        if sessions > 1:
+            cfg['inference_sessions'] = sessions
         workers.append(cfg)
     if not workers:
         raise ValueError('No workers configured')

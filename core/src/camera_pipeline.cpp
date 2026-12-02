@@ -8,10 +8,12 @@
 #include "rfdetr/yolo.hpp"
 #include <opencv2/core.hpp>
 #include <opencv2/videoio.hpp>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <csignal>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -111,10 +113,10 @@ int rfdetr::run_camera_worker(const std::filesystem::path& config_path,
         for (const auto& cpu : cfg["capture_cpus"]) capture_cpus.push_back(static_cast<int>(cpu));
         if (capture_cpus.empty()) throw std::invalid_argument("capture_cpus must not be empty when present");
     }
+    std::vector<int> worker_cpus;
     if (!cfg["cpus"].empty()) {
-        std::vector<int> cpus;
-        for (const auto& cpu : cfg["cpus"]) cpus.push_back(static_cast<int>(cpu));
-        rfdetr::bind_cpus(cpus);
+        for (const auto& cpu : cfg["cpus"]) worker_cpus.push_back(static_cast<int>(cpu));
+        rfdetr::bind_cpus(worker_cpus);
     }
     if (!cfg["numa_node"].empty()) rfdetr::bind_memory(integer(cfg, "numa_node", 0));
     const auto mode = text(cfg, "mode");
@@ -124,12 +126,15 @@ int rfdetr::run_camera_worker(const std::filesystem::path& config_path,
     if (!std::filesystem::create_directory(out)) throw std::runtime_error("Output directory must be new");
     const int height = integer(cfg, "height", 0, 1), width = integer(cfg, "width", 0, 1);
     const int threads = integer(cfg, "threads", 1, 1);
-    if (static_cast<std::size_t>(threads) > rfdetr::allowed_cpus().size())
-        throw std::invalid_argument("ORT threads exceed effective CPU mask");
+    // N inference sessions share this worker's camera connections and queues; each is its own ORT session.
+    const int sessions = integer(cfg, "inference_sessions", 1, 1);
+    if (static_cast<std::size_t>(threads) * static_cast<std::size_t>(sessions) > rfdetr::allowed_cpus().size())
+        throw std::invalid_argument("ORT threads x inference_sessions exceed effective CPU mask");
     cv::setNumThreads(1);
     const std::string model_type = cfg["model_type"].empty() ? std::string("rfdetr") : text(cfg, "model_type");
     if (model_type != "rfdetr" && model_type != "yolo11") throw std::invalid_argument("model_type must be rfdetr or yolo11");
     const bool profiling = integer(cfg, "profile", 0) == 1;
+    if (profiling && sessions > 1) throw std::invalid_argument("profile cannot be combined with inference_sessions > 1");
     rfdetr::OrtConfig ort_config;
     ort_config.model = text(cfg, "model");
     ort_config.input_name = text(cfg, "input_name");
@@ -169,14 +174,29 @@ int rfdetr::run_camera_worker(const std::filesystem::path& config_path,
         pad_value = static_cast<std::uint8_t>(pad);
     }
     const auto init_start = Clock::now();
-    std::unique_ptr<ModelPath> model;
-    if (model_type == "rfdetr") model = std::make_unique<RfdetrPath>(ort_config, normalization, decode);
-    else model = std::make_unique<YoloPath>(ort_config, pad_value, yolo);
+    std::vector<std::unique_ptr<ModelPath>> models;
+    for (int i = 0; i < sessions; ++i) {
+        if (model_type == "rfdetr") models.push_back(std::make_unique<RfdetrPath>(ort_config, normalization, decode));
+        else models.push_back(std::make_unique<YoloPath>(ort_config, pad_value, yolo));
+    }
+    ModelPath* const model = models.front().get();   // session 0: profile and bookkeeping
     const double init_ms = ms(Clock::now() - init_start);
     cv::Mat black(height, width, CV_8UC3, cv::Scalar(0, 0, 0));
-    const auto& tensor = model->preprocess({black.data, black.rows, black.cols, black.step});
+    const int warmup = integer(cfg, "warmup", 10);
     const auto warm_start = Clock::now();
-    for (int i = 0; i < integer(cfg, "warmup", 10); ++i) model->infer(tensor.data(), tensor.size());
+    {   // Warm every session in parallel: a one-thread session needs seconds per frame, so serial warmup would take minutes.
+        std::vector<std::thread> warmers;
+        std::exception_ptr warm_error;
+        std::mutex warm_mutex;
+        for (auto& session : models) warmers.emplace_back([&, current = session.get()] {
+            try {
+                const auto& input = current->preprocess({black.data, black.rows, black.cols, black.step});
+                for (int i = 0; i < warmup; ++i) current->infer(input.data(), input.size());
+            } catch (...) { std::lock_guard<std::mutex> lock(warm_mutex); if (!warm_error) warm_error = std::current_exception(); }
+        });
+        for (auto& warmer : warmers) warmer.join();
+        if (warm_error) std::rethrow_exception(warm_error);
+    }
     const double warmup_ms = ms(Clock::now() - warm_start);
     const int capacity = integer(cfg, "queue_capacity", 2, 1);
     const int timeout = integer(cfg, "capture_timeout_ms", 5000, 1);
@@ -212,7 +232,7 @@ int rfdetr::run_camera_worker(const std::filesystem::path& config_path,
     std::condition_variable wake;
     std::size_t generation = 0;
     const auto started = Clock::now();
-    const auto notify = [&] { std::lock_guard<std::mutex> lock(wake_mutex); ++generation; wake.notify_one(); };
+    const auto notify = [&] { std::lock_guard<std::mutex> lock(wake_mutex); ++generation; wake.notify_all(); };
     const auto cancelled = [&] { return stop.load() || interrupted ||
         (duration > 0 && ms(Clock::now() - started) >= duration * 1000.0); };
     auto finish = [&] {
@@ -272,51 +292,76 @@ int rfdetr::run_camera_worker(const std::filesystem::path& config_path,
             } catch (...) { ++camera->errors; failed = true; }
             camera->queue.close(); notify();
         });
-        std::size_t next = 0;
-        while (!interrupted && !failed) {
-            std::size_t observed;
-            { std::lock_guard<std::mutex> lock(wake_mutex); observed = generation; }
-            if (duration > 0 && ms(Clock::now() - started) >= duration * 1000.0) break;
-            bool progressed = false, done = true;
-            for (std::size_t offset = 0; offset < cameras.size(); ++offset) {
-                const auto index = (next + offset) % cameras.size();
-                auto& camera = *cameras[index];
-                auto frame = camera.queue.try_pop();
-                const auto state = camera.queue.stats();
-                done = done && state.closed && state.pending == 0 && !frame;
-                if (!frame) continue;
-                progressed = true; next = (index + 1) % cameras.size();
-                const auto begin = Clock::now();
-                const double age = ms(begin - frame->received);
-                if (max_age > 0 && age > max_age) { ++camera.expired; break; }
-                const auto& data = model->preprocess({frame->image.data, frame->image.rows, frame->image.cols, frame->image.step});
-                const auto pre_end = Clock::now();
-                model->infer(data.data(), data.size());
-                const auto inf_end = Clock::now();
-                const auto& decoded = model->postprocess(frame->image.rows, frame->image.cols);
-                const auto end = Clock::now(); last_completed = end;
-                ++camera.processed;
-                samples << camera.id << ',' << frame->id << ',' << frame->pts_ms << ',' << stamp(frame->received) << ',' << stamp(end)
-                    << ',' << ms(frame->received - frame->read_begin) << ',' << age << ',' << ms(pre_end - begin)
-                    << ',' << ms(inf_end - pre_end) << ',' << ms(end - inf_end) << ',' << ms(end - frame->received)
-                    << ',' << ms(end - frame->read_begin) << ',' << decoded.size() << '\n';
-                detections << "{\"camera_id\":\"" << camera.id << "\",\"frame_id\":" << frame->id << ",\"detections\":[";
-                for (std::size_t i = 0; i < decoded.size(); ++i) {
-                    const auto& detection = decoded[i];
-                    if (i) detections << ',';
-                    detections << "{\"xyxy\":[" << detection.xyxy[0] << ',' << detection.xyxy[1] << ',' << detection.xyxy[2]
-                        << ',' << detection.xyxy[3] << "],\"score\":" << detection.score << ",\"class_slot\":" << detection.class_slot << '}';
+        std::mutex output_mutex;   // guards samples, detections, per-camera counters and last_completed
+        std::exception_ptr consumer_error;
+        // One consumer per inference session; all pop from the same per-camera queues.
+        const auto consume = [&](ModelPath& session, std::size_t first) {
+            std::size_t next = first % cameras.size();
+            while (!interrupted && !failed) {
+                std::size_t observed;
+                { std::lock_guard<std::mutex> lock(wake_mutex); observed = generation; }
+                if (duration > 0 && ms(Clock::now() - started) >= duration * 1000.0) break;
+                bool progressed = false, done = true;
+                for (std::size_t offset = 0; offset < cameras.size(); ++offset) {
+                    const auto index = (next + offset) % cameras.size();
+                    auto& camera = *cameras[index];
+                    auto frame = camera.queue.try_pop();
+                    const auto state = camera.queue.stats();
+                    done = done && state.closed && state.pending == 0 && !frame;
+                    if (!frame) continue;
+                    progressed = true; next = (index + 1) % cameras.size();
+                    const auto begin = Clock::now();
+                    const double age = ms(begin - frame->received);
+                    if (max_age > 0 && age > max_age) { std::lock_guard<std::mutex> lock(output_mutex); ++camera.expired; break; }
+                    const auto& data = session.preprocess({frame->image.data, frame->image.rows, frame->image.cols, frame->image.step});
+                    const auto pre_end = Clock::now();
+                    session.infer(data.data(), data.size());
+                    const auto inf_end = Clock::now();
+                    const auto& decoded = session.postprocess(frame->image.rows, frame->image.cols);
+                    const auto end = Clock::now();
+                    {
+                        std::lock_guard<std::mutex> lock(output_mutex);
+                        last_completed = std::max(last_completed, end);
+                        ++camera.processed;
+                        samples << camera.id << ',' << frame->id << ',' << frame->pts_ms << ',' << stamp(frame->received) << ',' << stamp(end)
+                            << ',' << ms(frame->received - frame->read_begin) << ',' << age << ',' << ms(pre_end - begin)
+                            << ',' << ms(inf_end - pre_end) << ',' << ms(end - inf_end) << ',' << ms(end - frame->received)
+                            << ',' << ms(end - frame->read_begin) << ',' << decoded.size() << '\n';
+                        detections << "{\"camera_id\":\"" << camera.id << "\",\"frame_id\":" << frame->id << ",\"detections\":[";
+                        for (std::size_t i = 0; i < decoded.size(); ++i) {
+                            const auto& detection = decoded[i];
+                            if (i) detections << ',';
+                            detections << "{\"xyxy\":[" << detection.xyxy[0] << ',' << detection.xyxy[1] << ',' << detection.xyxy[2]
+                                << ',' << detection.xyxy[3] << "],\"score\":" << detection.score << ",\"class_slot\":" << detection.class_slot << '}';
+                        }
+                        detections << "]}\n";
+                        if (!samples || !detections) throw std::runtime_error("Output write failed");
+                    }
+                    break; // One frame per scheduling turn; round-robin fairness.
                 }
-                detections << "]}\n";
-                if (!samples || !detections) throw std::runtime_error("Output write failed");
-                break; // One frame per scheduling turn; round-robin fairness.
+                if (done) break;
+                if (!progressed) {
+                    std::unique_lock<std::mutex> lock(wake_mutex);
+                    wake.wait_for(lock, std::chrono::milliseconds(20), [&] { return generation != observed; });
+                }
             }
-            if (done) break;
-            if (!progressed) {
-                std::unique_lock<std::mutex> lock(wake_mutex);
-                wake.wait_for(lock, std::chrono::milliseconds(20), [&] { return generation != observed; });
+        };
+        const auto run_session = [&](std::size_t index) {
+            try {
+                // A one-thread session is pinned to its own CPU so it never migrates between cores.
+                if (sessions > 1 && threads == 1 && !worker_cpus.empty())
+                    rfdetr::bind_cpus({worker_cpus[index % worker_cpus.size()]}, permitted_cpus);
+                consume(*models[index], index);
+            } catch (...) {
+                { std::lock_guard<std::mutex> lock(output_mutex); if (!consumer_error) consumer_error = std::current_exception(); }
+                failed = true; notify();
             }
-        }
+        };
+        std::vector<std::thread> consumers;
+        for (std::size_t i = 1; i < models.size(); ++i) consumers.emplace_back(run_session, i);
+        run_session(0);
+        for (auto& consumer : consumers) consumer.join();
+        if (consumer_error) std::rethrow_exception(consumer_error);
         finish();
     } catch (...) { finish(); throw; }
     samples.close(); detections.close();
@@ -325,7 +370,7 @@ int rfdetr::run_camera_worker(const std::filesystem::path& config_path,
     cv::FileStorage result((out / "result.json").string(), cv::FileStorage::WRITE | cv::FileStorage::FORMAT_JSON);
     result << "schema_version" << 1 << "status" << (failed ? "failed" : interrupted ? "interrupted" : "ok")
         << "backend" << "ORT CPU / linked MLAS; MMA usage requires independent hot-path evidence"
-        << "model_type" << model_type << "input_height" << height << "input_width" << width
+        << "model_type" << model_type << "inference_sessions" << sessions << "input_height" << height << "input_width" << width
         << "ort_version" << rfdetr::OrtSession::version() << "runtime_library" << rfdetr::OrtSession::library_path()
         << "session_init_ms" << init_ms
         << "warmup_ms" << warmup_ms << "profile_instrumented" << static_cast<int>(profiling)
