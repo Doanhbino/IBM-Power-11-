@@ -165,6 +165,21 @@ Qua `ctest` trên server so với oracle FP64. GCC 11.5 không sinh `lxvp`.
 
 Một camera RTSP: khoảng 0,185 core (khoảng 7,4 ms CPU mỗi frame nhận), đo một camera, chưa biết codec và độ phân giải. Nhân theo số camera thì giải mã nhanh chóng chiếm hết pool; khoảng 80 camera 25 FPS là hết 15 core mà chưa suy luận.
 
+### 6.9 Lưu video kết quả trên camera live (`session.save_video=1`)
+
+Cấu hình khuyến nghị (3 mảnh × 4 thread), 60 giây, một lượt mỗi bên; hai lượt live khác nhau nên chịu nhiễu của cảnh.
+
+| | Không ghi video | Có ghi video |
+|---|---|---|
+| FPS xử lý | 13,32 | 11,33 |
+| Inference p50 / p95 | 201 / 244 ms | 238 / 294 ms |
+| Đọc đến kết quả p50 / p95 | 316 / 383 ms | 351 / 438 ms |
+| Khoảng cách giữa hai kết quả p95 | 177 ms | 198 ms |
+
+Video ghép được: 691 frame (đúng bằng số frame đã suy luận), 59,4 giây, 268 MB (MJPG), 0 lỗi. Chênh lệch phù hợp với chi phí vẽ và nén MJPG trên cùng CPU với suy luận; chưa đo riêng, và chưa thử đưa bộ nén sang CPU riêng bằng `--capture-cpus`.
+
+Một lượt trước đó hỏng vì một trong ba kết nối RTSP không mở được (4 lần thử); lượt chạy lại với số lần kết nối lại lớn hơn thì cả ba kết nối đều tốt. Nguyên nhân chưa xác định. Hiện một mảnh hỏng làm dừng cả chiến dịch.
+
 ## 7. Cấu hình khuyến nghị và cách chạy
 
 FP32, `allow_spinning=1`, `queue_capacity=1`, VsxLayerNorm, một camera chia 3 worker × 4 thread.
