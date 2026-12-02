@@ -71,9 +71,28 @@ def summarize(run_dir):
     return result
 
 
+def failure_report(run_dir, run):
+    """A campaign that did not finish has no aggregate numbers; show what each worker managed to record."""
+    lines = [f"campaign status {run.get('status')} ({run.get('error_type', 'no error type')})"]
+    for target in sorted(Path(run_dir).glob('worker-[0-9][0-9]')):
+        if not (target / 'result.json').is_file():
+            lines.append(f'{target.name}: no result.json (worker died or was killed; see {target.name}.log)')
+            continue
+        result = json.loads((target / 'result.json').read_text())
+        lines.append(f"{target.name}: {result.get('status')}, images {result.get('images')}")
+        for camera in result.get('cameras', []):
+            lines.append(f"  {camera['id']} received {camera['received']:.0f} processed {camera['processed']:.0f} "
+                         f"errors {camera['errors']:.0f} reconnects {camera['reconnects']:.0f}")
+    return '\n'.join(lines)
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
+    run = json.loads((Path(sys.argv[1]) / 'run.json').read_text())
+    if 'active_elapsed_s' not in run:
+        print(failure_report(sys.argv[1], run))
+        sys.exit(1)
     result = summarize(sys.argv[1])
     print(f"status {result['status']}, {result['workers']} workers, active window {result['active_s']:.1f} s")
     for name, cam in result['cameras'].items():

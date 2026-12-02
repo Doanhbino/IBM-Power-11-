@@ -67,5 +67,27 @@ class Summary(unittest.TestCase):
         self.assertEqual(result['latency_ms']['inference_ms']['p50'], 100)
 
 
+class FailedRun(unittest.TestCase):
+    def test_failed_campaign_reports_each_worker_instead_of_crashing(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'run.json').write_text(json.dumps({'status': 'failed', 'error_type': 'RuntimeError'}))
+            for index, (status, received, errors) in enumerate((('failed', 0, 4), ('interrupted', 40, 0))):
+                target = root / f'worker-{index:02d}'
+                target.mkdir()
+                (target / 'result.json').write_text(json.dumps({'status': status, 'images': received // 3, 'cameras': [
+                    {'id': f'cam-s{index}', 'received': received, 'processed': received // 3, 'errors': errors,
+                     'reconnects': errors, 'queue_dropped': 0}]}))
+            (root / 'worker-02').mkdir()                              # died before writing a result
+            done = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / 'scripts/live_summary.py'),
+                                   str(root)], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertNotIn('Traceback', done.stderr)
+        self.assertIn('campaign status failed', done.stdout)
+        self.assertIn('worker-00: failed', done.stdout)
+        self.assertIn('cam-s0 received 0 processed 0 errors 4 reconnects 4', done.stdout)
+        self.assertIn('worker-02: no result.json', done.stdout)
+
 if __name__ == '__main__':
     unittest.main()
