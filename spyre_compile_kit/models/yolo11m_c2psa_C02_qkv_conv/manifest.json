@@ -1,0 +1,11485 @@
+{
+  "slug": "yolo11m_c2psa_C02_qkv_conv",
+  "class_name": "SpyreYolo11mTraffic",
+  "group": "Traffic Detection (YOLO11m 4-cls)",
+  "source_onnx": "traffic/yolo11m_traffic.onnx",
+  "note": "yolo11m (slice) C2PSA bisect, cut at _model_10_m_m_0_attn_qkv_conv_Conv_output_0",
+  "inputs": [
+    {
+      "name": "images",
+      "arg": "x",
+      "shape": [
+        1,
+        3,
+        640,
+        640
+      ],
+      "dtype": "float16"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output0",
+      "var": "output0",
+      "shape": [
+        1,
+        8,
+        8400
+      ],
+      "dtype": "torch.float16"
+    }
+  ],
+  "emitted_layer_count": 403,
+  "fused_batchnorm_count": 0,
+  "total_macs_b1": 33888793600,
+  "total_gflops_b1": 67.7776,
+  "gflops_by_op_b1": {
+    "Conv": 67.6547,
+    "MatMul": 0.1229
+  },
+  "weight_fp16_mb": 38.29,
+  "fits_spyre_64mb_l3_scratchpad": true,
+  "emitted_op_histogram": {
+    "Conv": 113,
+    "Mul": 103,
+    "Sigmoid": 102,
+    "Concat": 26,
+    "Add": 21,
+    "Reshape": 11,
+    "Split": 10,
+    "MaxPool": 3,
+    "Transpose": 3,
+    "MatMul": 2,
+    "Resize": 2,
+    "Slice": 2,
+    "Softmax": 2,
+    "Sub": 2,
+    "Div": 1
+  },
+  "emitted_category_histogram": {
+    "Tensor_View_Math": 179,
+    "Compute_MAC": 115,
+    "Activation": 104,
+    "Spatial_Pool_Interp": 5
+  },
+  "meta_verification": {
+    "meta_verified": true,
+    "supported_static_batches_in_b1_graph": [
+      1
+    ],
+    "meta_output_shapes_b1": [
+      [
+        1,
+        8,
+        8400
+      ]
+    ],
+    "fx_symbolic_traceable": true,
+    "fx_call_nodes": 430,
+    "fx_op_histogram": {
+      "conv2d": 113,
+      "mul": 103,
+      "sigmoid": 102,
+      "cat": 26,
+      "getitem": 23,
+      "add": 21,
+      "reshape": 17,
+      "split": 10,
+      "max_pool2d": 3,
+      "permute": 3,
+      "bmm": 2,
+      "interpolate": 2,
+      "softmax": 2,
+      "sub": 2,
+      "truediv": 1
+    },
+    "notes": {
+      "4": "shape '[1, 4, 128, 400]' is invalid for input of size 819200",
+      "8": "shape '[1, 4, 128, 400]' is invalid for input of size 1638400"
+    }
+  },
+  "layers": [
+    {
+      "index": 0,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.0/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          3,
+          640,
+          640
+        ],
+        [
+          64,
+          3,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          320,
+          320
+        ]
+      ],
+      "macs": 176947200
+    },
+    {
+      "index": 1,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.0/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          320,
+          320
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          320,
+          320
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 2,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.0/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          320,
+          320
+        ],
+        [
+          1,
+          64,
+          320,
+          320
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          320,
+          320
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 3,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          320,
+          320
+        ],
+        [
+          128,
+          64,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          160,
+          160
+        ]
+      ],
+      "macs": 1887436800
+    },
+    {
+      "index": 4,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 5,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          160,
+          160
+        ],
+        [
+          1,
+          128,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 6,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.2/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          160,
+          160
+        ],
+        [
+          128,
+          128,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          160,
+          160
+        ]
+      ],
+      "macs": 419430400
+    },
+    {
+      "index": 7,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.2/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 8,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          160,
+          160
+        ],
+        [
+          1,
+          128,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 9,
+      "op_type": "Split",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/Split",
+      "input_shapes": [
+        [
+          1,
+          128,
+          160,
+          160
+        ],
+        [
+          2
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          160,
+          160
+        ],
+        [
+          1,
+          64,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 10,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.2/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          160,
+          160
+        ],
+        [
+          32,
+          64,
+          1,
+          1
+        ],
+        [
+          32
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 11,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.2/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          160,
+          160
+        ],
+        [
+          32,
+          64,
+          1,
+          1
+        ],
+        [
+          32
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 12,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.2/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 13,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.2/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 14,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ],
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 15,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ],
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 16,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.2/m.0/m/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ],
+        [
+          32,
+          32,
+          3,
+          3
+        ],
+        [
+          32
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 17,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.2/m.0/m/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 18,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/m.0/m/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ],
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 19,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.2/m.0/m/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ],
+        [
+          32,
+          32,
+          3,
+          3
+        ],
+        [
+          32
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 20,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.2/m.0/m/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 21,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/m.0/m/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ],
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 22,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/m.0/m/m.0/Add",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ],
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 23,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.2/m.0/m/m.1/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ],
+        [
+          32,
+          32,
+          3,
+          3
+        ],
+        [
+          32
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 24,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.2/m.0/m/m.1/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 25,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/m.0/m/m.1/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ],
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 26,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.2/m.0/m/m.1/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ],
+        [
+          32,
+          32,
+          3,
+          3
+        ],
+        [
+          32
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 27,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.2/m.0/m/m.1/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 28,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/m.0/m/m.1/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ],
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 29,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/m.0/m/m.1/Add",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ],
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 30,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/m.0/Concat",
+      "input_shapes": [
+        [
+          1,
+          32,
+          160,
+          160
+        ],
+        [
+          1,
+          32,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 31,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.2/m.0/cv3/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          160,
+          160
+        ],
+        [
+          64,
+          64,
+          1,
+          1
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          160,
+          160
+        ]
+      ],
+      "macs": 104857600
+    },
+    {
+      "index": 32,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.2/m.0/cv3/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 33,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/m.0/cv3/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          160,
+          160
+        ],
+        [
+          1,
+          64,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 34,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/Concat",
+      "input_shapes": [
+        [
+          1,
+          64,
+          160,
+          160
+        ],
+        [
+          1,
+          64,
+          160,
+          160
+        ],
+        [
+          1,
+          64,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          192,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 35,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.2/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          192,
+          160,
+          160
+        ],
+        [
+          256,
+          192,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          160,
+          160
+        ]
+      ],
+      "macs": 1258291200
+    },
+    {
+      "index": 36,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.2/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 37,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.2/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          160,
+          160
+        ],
+        [
+          1,
+          256,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 38,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.3/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          160,
+          160
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 3774873600
+    },
+    {
+      "index": 39,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.3/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 40,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.3/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 41,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.4/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          256,
+          256,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 419430400
+    },
+    {
+      "index": 42,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.4/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 43,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 44,
+      "op_type": "Split",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/Split",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          2
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 45,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.4/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          64,
+          128,
+          1,
+          1
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 46,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.4/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          64,
+          128,
+          1,
+          1
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 47,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.4/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 48,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.4/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 49,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 50,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 51,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.4/m.0/m/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 52,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.4/m.0/m/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 53,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/m.0/m/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 54,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.4/m.0/m/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 55,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.4/m.0/m/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 56,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/m.0/m/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 57,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/m.0/m/m.0/Add",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 58,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.4/m.0/m/m.1/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 59,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.4/m.0/m/m.1/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 60,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/m.0/m/m.1/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 61,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.4/m.0/m/m.1/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 62,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.4/m.0/m/m.1/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 63,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/m.0/m/m.1/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 64,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/m.0/m/m.1/Add",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 65,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/m.0/Concat",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 66,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.4/m.0/cv3/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          128,
+          128,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "macs": 104857600
+    },
+    {
+      "index": 67,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.4/m.0/cv3/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 68,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/m.0/cv3/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 69,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/Concat",
+      "input_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          384,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 70,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.4/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          384,
+          80,
+          80
+        ],
+        [
+          512,
+          384,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          80,
+          80
+        ]
+      ],
+      "macs": 1258291200
+    },
+    {
+      "index": 71,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.4/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 72,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.4/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          80,
+          80
+        ],
+        [
+          1,
+          512,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 73,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.5/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          80,
+          80
+        ],
+        [
+          512,
+          512,
+          3,
+          3
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 3774873600
+    },
+    {
+      "index": 74,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.5/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 75,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.5/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 76,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.6/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          512,
+          512,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 419430400
+    },
+    {
+      "index": 77,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.6/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 78,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 79,
+      "op_type": "Split",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/Split",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          2
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 80,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.6/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          128,
+          256,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 81,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.6/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          128,
+          256,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 82,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.6/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 83,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.6/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 84,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 85,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 86,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.6/m.0/m/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 87,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.6/m.0/m/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 88,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/m.0/m/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 89,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.6/m.0/m/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 90,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.6/m.0/m/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 91,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/m.0/m/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 92,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/m.0/m/m.0/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 93,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.6/m.0/m/m.1/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 94,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.6/m.0/m/m.1/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 95,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/m.0/m/m.1/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 96,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.6/m.0/m/m.1/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 97,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.6/m.0/m/m.1/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 98,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/m.0/m/m.1/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 99,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/m.0/m/m.1/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 100,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/m.0/Concat",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 101,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.6/m.0/cv3/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          256,
+          256,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 104857600
+    },
+    {
+      "index": 102,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.6/m.0/cv3/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 103,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/m.0/cv3/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 104,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/Concat",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          768,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 105,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.6/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          768,
+          40,
+          40
+        ],
+        [
+          512,
+          768,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 629145600
+    },
+    {
+      "index": 106,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.6/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 107,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.6/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 108,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.7/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          512,
+          512,
+          3,
+          3
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 943718400
+    },
+    {
+      "index": 109,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.7/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 110,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.7/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 111,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.8/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          512,
+          512,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 104857600
+    },
+    {
+      "index": 112,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.8/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 113,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 114,
+      "op_type": "Split",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/Split",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          2
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 115,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.8/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          128,
+          256,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 13107200
+    },
+    {
+      "index": 116,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.8/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          128,
+          256,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 13107200
+    },
+    {
+      "index": 117,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.8/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 118,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.8/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 119,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 120,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 121,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.8/m.0/m/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 58982400
+    },
+    {
+      "index": 122,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.8/m.0/m/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 123,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/m.0/m/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 124,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.8/m.0/m/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 58982400
+    },
+    {
+      "index": 125,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.8/m.0/m/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 126,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/m.0/m/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 127,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/m.0/m/m.0/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 128,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.8/m.0/m/m.1/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 58982400
+    },
+    {
+      "index": 129,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.8/m.0/m/m.1/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 130,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/m.0/m/m.1/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 131,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.8/m.0/m/m.1/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 58982400
+    },
+    {
+      "index": 132,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.8/m.0/m/m.1/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 133,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/m.0/m/m.1/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 134,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/m.0/m/m.1/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 135,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/m.0/Concat",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 136,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.8/m.0/cv3/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          256,
+          256,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 26214400
+    },
+    {
+      "index": 137,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.8/m.0/cv3/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 138,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/m.0/cv3/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 139,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/Concat",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          768,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 140,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.8/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          768,
+          20,
+          20
+        ],
+        [
+          512,
+          768,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 157286400
+    },
+    {
+      "index": 141,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.8/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 142,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.8/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 143,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.9/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          256,
+          512,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 144,
+      "op_type": "MaxPool",
+      "category": "Spatial_Pool_Interp",
+      "name": "/model.9/m/MaxPool",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 145,
+      "op_type": "MaxPool",
+      "category": "Spatial_Pool_Interp",
+      "name": "/model.9/m_1/MaxPool",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 146,
+      "op_type": "MaxPool",
+      "category": "Spatial_Pool_Interp",
+      "name": "/model.9/m_2/MaxPool",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 147,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.9/Concat",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          1024,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 148,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.9/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          1024,
+          20,
+          20
+        ],
+        [
+          512,
+          1024,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 209715200
+    },
+    {
+      "index": 149,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.9/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 150,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.9/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 151,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.10/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          512,
+          512,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 104857600
+    },
+    {
+      "index": 152,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.10/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 153,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 154,
+      "op_type": "Split",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/Split",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          2
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 155,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.10/m/m.0/attn/qkv/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          512,
+          256,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 156,
+      "op_type": "Reshape",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/m/m.0/attn/Reshape",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          4
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          128,
+          400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 157,
+      "op_type": "Split",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/m/m.0/attn/Split",
+      "input_shapes": [
+        [
+          1,
+          4,
+          128,
+          400
+        ],
+        [
+          3
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          32,
+          400
+        ],
+        [
+          1,
+          4,
+          32,
+          400
+        ],
+        [
+          1,
+          4,
+          64,
+          400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 158,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/m/m.0/attn/Mul",
+      "input_shapes": [
+        [
+          1,
+          4,
+          32,
+          400
+        ],
+        []
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          32,
+          400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 159,
+      "op_type": "Reshape",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/m/m.0/attn/Reshape_2",
+      "input_shapes": [
+        [
+          1,
+          4,
+          64,
+          400
+        ],
+        [
+          4
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 160,
+      "op_type": "Transpose",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/m/m.0/attn/Transpose",
+      "input_shapes": [
+        [
+          1,
+          4,
+          32,
+          400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          400,
+          32
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 161,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.10/m/m.0/attn/pe/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          256,
+          1,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 921600
+    },
+    {
+      "index": 162,
+      "op_type": "MatMul",
+      "category": "Compute_MAC",
+      "name": "/model.10/m/m.0/attn/MatMul",
+      "input_shapes": [
+        [
+          1,
+          4,
+          400,
+          32
+        ],
+        [
+          1,
+          4,
+          32,
+          400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          400,
+          400
+        ]
+      ],
+      "macs": 20480000
+    },
+    {
+      "index": 163,
+      "op_type": "Softmax",
+      "category": "Activation",
+      "name": "/model.10/m/m.0/attn/Softmax",
+      "input_shapes": [
+        [
+          1,
+          4,
+          400,
+          400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          400,
+          400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 164,
+      "op_type": "Transpose",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/m/m.0/attn/Transpose_1",
+      "input_shapes": [
+        [
+          1,
+          4,
+          400,
+          400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          400,
+          400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 165,
+      "op_type": "MatMul",
+      "category": "Compute_MAC",
+      "name": "/model.10/m/m.0/attn/MatMul_1",
+      "input_shapes": [
+        [
+          1,
+          4,
+          64,
+          400
+        ],
+        [
+          1,
+          4,
+          400,
+          400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          64,
+          400
+        ]
+      ],
+      "macs": 40960000
+    },
+    {
+      "index": 166,
+      "op_type": "Reshape",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/m/m.0/attn/Reshape_1",
+      "input_shapes": [
+        [
+          1,
+          4,
+          64,
+          400
+        ],
+        [
+          4
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 167,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/m/m.0/attn/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 168,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.10/m/m.0/attn/proj/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          256,
+          256,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 26214400
+    },
+    {
+      "index": 169,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/m/m.0/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 170,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.10/m/m.0/ffn/ffn.0/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          512,
+          256,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 171,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.10/m/m.0/ffn/ffn.0/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 172,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/m/m.0/ffn/ffn.0/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 173,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.10/m/m.0/ffn/ffn.1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          256,
+          512,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 174,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/m/m.0/Add_1",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 175,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/Concat",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 176,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.10/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          512,
+          512,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 104857600
+    },
+    {
+      "index": 177,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.10/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 178,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.10/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 179,
+      "op_type": "Resize",
+      "category": "Spatial_Pool_Interp",
+      "name": "/model.11/Resize",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          4
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 180,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.12/Concat",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          1024,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 181,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.13/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          1024,
+          40,
+          40
+        ],
+        [
+          512,
+          1024,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 838860800
+    },
+    {
+      "index": 182,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.13/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 183,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 184,
+      "op_type": "Split",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/Split",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          2
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 185,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.13/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          128,
+          256,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 186,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.13/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          128,
+          256,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 187,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.13/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 188,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.13/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 189,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 190,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 191,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.13/m.0/m/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 192,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.13/m.0/m/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 193,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/m.0/m/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 194,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.13/m.0/m/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 195,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.13/m.0/m/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 196,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/m.0/m/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 197,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/m.0/m/m.0/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 198,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.13/m.0/m/m.1/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 199,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.13/m.0/m/m.1/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 200,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/m.0/m/m.1/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 201,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.13/m.0/m/m.1/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 202,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.13/m.0/m/m.1/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 203,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/m.0/m/m.1/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 204,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/m.0/m/m.1/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 205,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/m.0/Concat",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 206,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.13/m.0/cv3/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          256,
+          256,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 104857600
+    },
+    {
+      "index": 207,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.13/m.0/cv3/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 208,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/m.0/cv3/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 209,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/Concat",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          768,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 210,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.13/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          768,
+          40,
+          40
+        ],
+        [
+          512,
+          768,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 629145600
+    },
+    {
+      "index": 211,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.13/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 212,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.13/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 213,
+      "op_type": "Resize",
+      "category": "Spatial_Pool_Interp",
+      "name": "/model.14/Resize",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          4
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 214,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.15/Concat",
+      "input_shapes": [
+        [
+          1,
+          512,
+          80,
+          80
+        ],
+        [
+          1,
+          512,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          1024,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 215,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.16/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          1024,
+          80,
+          80
+        ],
+        [
+          256,
+          1024,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 1677721600
+    },
+    {
+      "index": 216,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.16/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 217,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 218,
+      "op_type": "Split",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/Split",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          2
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 219,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.16/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          64,
+          128,
+          1,
+          1
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 220,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.16/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          64,
+          128,
+          1,
+          1
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 221,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.16/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 222,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.16/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 223,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 224,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 225,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.16/m.0/m/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 226,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.16/m.0/m/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 227,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/m.0/m/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 228,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.16/m.0/m/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 229,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.16/m.0/m/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 230,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/m.0/m/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 231,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/m.0/m/m.0/Add",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 232,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.16/m.0/m/m.1/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 233,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.16/m.0/m/m.1/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 234,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/m.0/m/m.1/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 235,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.16/m.0/m/m.1/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 236,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.16/m.0/m/m.1/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 237,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/m.0/m/m.1/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 238,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/m.0/m/m.1/Add",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 239,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/m.0/Concat",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 240,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.16/m.0/cv3/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          128,
+          128,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "macs": 104857600
+    },
+    {
+      "index": 241,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.16/m.0/cv3/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 242,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/m.0/cv3/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 243,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/Concat",
+      "input_shapes": [
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          1,
+          128,
+          80,
+          80
+        ],
+        [
+          1,
+          128,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          384,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 244,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.16/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          384,
+          80,
+          80
+        ],
+        [
+          256,
+          384,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 629145600
+    },
+    {
+      "index": 245,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.16/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 246,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.16/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 247,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.17/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 943718400
+    },
+    {
+      "index": 248,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv2.0/cv2.0.0/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          64,
+          256,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 943718400
+    },
+    {
+      "index": 249,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.0/cv3.0.0/cv3.0.0.0/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          256,
+          1,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 14745600
+    },
+    {
+      "index": 250,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.17/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 251,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv2.0/cv2.0.0/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 252,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv3.0/cv3.0.0/cv3.0.0.0/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 253,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.17/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 254,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv2.0/cv2.0.0/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 255,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv3.0/cv3.0.0/cv3.0.0.0/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 256,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.18/Concat",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          768,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 257,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv2.0/cv2.0.1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 258,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.0/cv3.0.0/cv3.0.0.1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          256,
+          256,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 419430400
+    },
+    {
+      "index": 259,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.19/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          768,
+          40,
+          40
+        ],
+        [
+          512,
+          768,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 629145600
+    },
+    {
+      "index": 260,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv2.0/cv2.0.1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 261,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv3.0/cv3.0.0/cv3.0.0.1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 262,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.19/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 263,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv2.0/cv2.0.1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 264,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv3.0/cv3.0.0/cv3.0.0.1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 265,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 266,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv2.0/cv2.0.2/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          64,
+          64,
+          1,
+          1
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 26214400
+    },
+    {
+      "index": 267,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.0/cv3.0.1/cv3.0.1.0/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          256,
+          1,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 14745600
+    },
+    {
+      "index": 268,
+      "op_type": "Split",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/Split",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          2
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 269,
+      "op_type": "Reshape",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Reshape",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          3
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          6400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 270,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv3.0/cv3.0.1/cv3.0.1.0/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 271,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.19/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          128,
+          256,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 272,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.19/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          128,
+          256,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 273,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv3.0/cv3.0.1/cv3.0.1.0/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 274,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.19/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 275,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.19/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 276,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.0/cv3.0.1/cv3.0.1.1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          256,
+          256,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 419430400
+    },
+    {
+      "index": 277,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 278,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 279,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv3.0/cv3.0.1/cv3.0.1.1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 280,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.19/m.0/m/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 281,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv3.0/cv3.0.1/cv3.0.1.1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 282,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.19/m.0/m/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 283,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.0/cv3.0.2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          80,
+          80
+        ],
+        [
+          4,
+          256,
+          1,
+          1
+        ],
+        [
+          4
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          80,
+          80
+        ]
+      ],
+      "macs": 6553600
+    },
+    {
+      "index": 284,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/m.0/m/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 285,
+      "op_type": "Reshape",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Reshape_3",
+      "input_shapes": [
+        [
+          1,
+          4,
+          80,
+          80
+        ],
+        [
+          3
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          6400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 286,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.19/m.0/m/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 287,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.19/m.0/m/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 288,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/m.0/m/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 289,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/m.0/m/m.0/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 290,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.19/m.0/m/m.1/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 291,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.19/m.0/m/m.1/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 292,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/m.0/m/m.1/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 293,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.19/m.0/m/m.1/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 294,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.19/m.0/m/m.1/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 295,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/m.0/m/m.1/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 296,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/m.0/m/m.1/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 297,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/m.0/Concat",
+      "input_shapes": [
+        [
+          1,
+          128,
+          40,
+          40
+        ],
+        [
+          1,
+          128,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 298,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.19/m.0/cv3/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          256,
+          256,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 104857600
+    },
+    {
+      "index": 299,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.19/m.0/cv3/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 300,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/m.0/cv3/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 301,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/Concat",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          768,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 302,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.19/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          768,
+          40,
+          40
+        ],
+        [
+          512,
+          768,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 629145600
+    },
+    {
+      "index": 303,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.19/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 304,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.19/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 305,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.20/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          512,
+          512,
+          3,
+          3
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 943718400
+    },
+    {
+      "index": 306,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv2.1/cv2.1.0/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          64,
+          512,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 471859200
+    },
+    {
+      "index": 307,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.1/cv3.1.0/cv3.1.0.0/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          512,
+          1,
+          3,
+          3
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 7372800
+    },
+    {
+      "index": 308,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.20/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 309,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv2.1/cv2.1.0/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 310,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv3.1/cv3.1.0/cv3.1.0.0/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 311,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.20/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 312,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv2.1/cv2.1.0/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ],
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 313,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv3.1/cv3.1.0/cv3.1.0.0/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 314,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.21/Concat",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          1024,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 315,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv2.1/cv2.1.1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 58982400
+    },
+    {
+      "index": 316,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.1/cv3.1.0/cv3.1.0.1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          40,
+          40
+        ],
+        [
+          256,
+          512,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 209715200
+    },
+    {
+      "index": 317,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.22/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          1024,
+          20,
+          20
+        ],
+        [
+          512,
+          1024,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 209715200
+    },
+    {
+      "index": 318,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv2.1/cv2.1.1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 319,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv3.1/cv3.1.0/cv3.1.0.1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 320,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.22/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 321,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv2.1/cv2.1.1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ],
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 322,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv3.1/cv3.1.0/cv3.1.0.1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 323,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 324,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv2.1/cv2.1.2/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ],
+        [
+          64,
+          64,
+          1,
+          1
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 6553600
+    },
+    {
+      "index": 325,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.1/cv3.1.1/cv3.1.1.0/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          256,
+          1,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 3686400
+    },
+    {
+      "index": 326,
+      "op_type": "Split",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/Split",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          2
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 327,
+      "op_type": "Reshape",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Reshape_1",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ],
+        [
+          3
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          1600
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 328,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv3.1/cv3.1.1/cv3.1.1.0/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 329,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.22/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          128,
+          256,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 13107200
+    },
+    {
+      "index": 330,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.22/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          128,
+          256,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 13107200
+    },
+    {
+      "index": 331,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv3.1/cv3.1.1/cv3.1.1.0/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 332,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.22/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 333,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.22/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 334,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.1/cv3.1.1/cv3.1.1.1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          256,
+          256,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 104857600
+    },
+    {
+      "index": 335,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 336,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 337,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv3.1/cv3.1.1/cv3.1.1.1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 338,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.22/m.0/m/m.0/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 58982400
+    },
+    {
+      "index": 339,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv3.1/cv3.1.1/cv3.1.1.1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 340,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.22/m.0/m/m.0/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 341,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.1/cv3.1.2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          40,
+          40
+        ],
+        [
+          4,
+          256,
+          1,
+          1
+        ],
+        [
+          4
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          40,
+          40
+        ]
+      ],
+      "macs": 1638400
+    },
+    {
+      "index": 342,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/m.0/m/m.0/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 343,
+      "op_type": "Reshape",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Reshape_4",
+      "input_shapes": [
+        [
+          1,
+          4,
+          40,
+          40
+        ],
+        [
+          3
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          1600
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 344,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.22/m.0/m/m.0/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 58982400
+    },
+    {
+      "index": 345,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.22/m.0/m/m.0/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 346,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/m.0/m/m.0/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 347,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/m.0/m/m.0/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 348,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.22/m.0/m/m.1/cv1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 58982400
+    },
+    {
+      "index": 349,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.22/m.0/m/m.1/cv1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 350,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/m.0/m/m.1/cv1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 351,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.22/m.0/m/m.1/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 58982400
+    },
+    {
+      "index": 352,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.22/m.0/m/m.1/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 353,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/m.0/m/m.1/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 354,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/m.0/m/m.1/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 355,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/m.0/Concat",
+      "input_shapes": [
+        [
+          1,
+          128,
+          20,
+          20
+        ],
+        [
+          1,
+          128,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 356,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.22/m.0/cv3/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          256,
+          256,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 26214400
+    },
+    {
+      "index": 357,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.22/m.0/cv3/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 358,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/m.0/cv3/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 359,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/Concat",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          768,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 360,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.22/cv2/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          768,
+          20,
+          20
+        ],
+        [
+          512,
+          768,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 157286400
+    },
+    {
+      "index": 361,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.22/cv2/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 362,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.22/cv2/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 363,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv2.2/cv2.2.0/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          64,
+          512,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 117964800
+    },
+    {
+      "index": 364,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.2/cv3.2.0/cv3.2.0.0/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          512,
+          1,
+          3,
+          3
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 1843200
+    },
+    {
+      "index": 365,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv2.2/cv2.2.0/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 366,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv3.2/cv3.2.0/cv3.2.0.0/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 367,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv2.2/cv2.2.0/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ],
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 368,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv3.2/cv3.2.0/cv3.2.0.0/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 369,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv2.2/cv2.2.1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 14745600
+    },
+    {
+      "index": 370,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.2/cv3.2.0/cv3.2.0.1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          20,
+          20
+        ],
+        [
+          256,
+          512,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 52428800
+    },
+    {
+      "index": 371,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv2.2/cv2.2.1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 372,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv3.2/cv3.2.0/cv3.2.0.1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 373,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv2.2/cv2.2.1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ],
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 374,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv3.2/cv3.2.0/cv3.2.0.1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 375,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv2.2/cv2.2.2/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ],
+        [
+          64,
+          64,
+          1,
+          1
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 1638400
+    },
+    {
+      "index": 376,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.2/cv3.2.1/cv3.2.1.0/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          256,
+          1,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 921600
+    },
+    {
+      "index": 377,
+      "op_type": "Reshape",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Reshape_2",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ],
+        [
+          3
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 378,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv3.2/cv3.2.1/cv3.2.1.0/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 379,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Concat",
+      "input_shapes": [
+        [
+          1,
+          64,
+          6400
+        ],
+        [
+          1,
+          64,
+          1600
+        ],
+        [
+          1,
+          64,
+          400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 380,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv3.2/cv3.2.1/cv3.2.1.0/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 381,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.2/cv3.2.1/cv3.2.1.1/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          256,
+          256,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 26214400
+    },
+    {
+      "index": 382,
+      "op_type": "Reshape",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/dfl/Reshape",
+      "input_shapes": [
+        [
+          1,
+          64,
+          8400
+        ],
+        [
+          4
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          16,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 383,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/cv3.2/cv3.2.1/cv3.2.1.1/act/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 384,
+      "op_type": "Transpose",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/dfl/Transpose",
+      "input_shapes": [
+        [
+          1,
+          4,
+          16,
+          8400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          16,
+          4,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 385,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/cv3.2/cv3.2.1/cv3.2.1.1/act/Mul",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 386,
+      "op_type": "Softmax",
+      "category": "Activation",
+      "name": "/model.23/dfl/Softmax",
+      "input_shapes": [
+        [
+          1,
+          16,
+          4,
+          8400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          16,
+          4,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 387,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/cv3.2/cv3.2.2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          20,
+          20
+        ],
+        [
+          4,
+          256,
+          1,
+          1
+        ],
+        [
+          4
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          20,
+          20
+        ]
+      ],
+      "macs": 409600
+    },
+    {
+      "index": 388,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/model.23/dfl/conv/Conv",
+      "input_shapes": [
+        [
+          1,
+          16,
+          4,
+          8400
+        ],
+        [
+          1,
+          16,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          1,
+          4,
+          8400
+        ]
+      ],
+      "macs": 537600
+    },
+    {
+      "index": 389,
+      "op_type": "Reshape",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Reshape_5",
+      "input_shapes": [
+        [
+          1,
+          4,
+          20,
+          20
+        ],
+        [
+          3
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 390,
+      "op_type": "Reshape",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/dfl/Reshape_1",
+      "input_shapes": [
+        [
+          1,
+          1,
+          4,
+          8400
+        ],
+        [
+          3
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 391,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Concat_1",
+      "input_shapes": [
+        [
+          1,
+          4,
+          6400
+        ],
+        [
+          1,
+          4,
+          1600
+        ],
+        [
+          1,
+          4,
+          400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 392,
+      "op_type": "Slice",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Slice",
+      "input_shapes": [
+        [
+          1,
+          4,
+          8400
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          2,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 393,
+      "op_type": "Slice",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Slice_1",
+      "input_shapes": [
+        [
+          1,
+          4,
+          8400
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          2,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 394,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "/model.23/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          4,
+          8400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 395,
+      "op_type": "Sub",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Sub",
+      "input_shapes": [
+        [
+          1,
+          2,
+          8400
+        ],
+        [
+          1,
+          2,
+          8400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          2,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 396,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Add_1",
+      "input_shapes": [
+        [
+          1,
+          2,
+          8400
+        ],
+        [
+          1,
+          2,
+          8400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          2,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 397,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Add_2",
+      "input_shapes": [
+        [
+          1,
+          2,
+          8400
+        ],
+        [
+          1,
+          2,
+          8400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          2,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 398,
+      "op_type": "Sub",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Sub_1",
+      "input_shapes": [
+        [
+          1,
+          2,
+          8400
+        ],
+        [
+          1,
+          2,
+          8400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          2,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 399,
+      "op_type": "Div",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Div_1",
+      "input_shapes": [
+        [
+          1,
+          2,
+          8400
+        ],
+        []
+      ],
+      "output_shapes": [
+        [
+          1,
+          2,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 400,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Concat_2",
+      "input_shapes": [
+        [
+          1,
+          2,
+          8400
+        ],
+        [
+          1,
+          2,
+          8400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 401,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Mul_2",
+      "input_shapes": [
+        [
+          1,
+          4,
+          8400
+        ],
+        [
+          1,
+          8400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          4,
+          8400
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 402,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "/model.23/Concat_3",
+      "input_shapes": [
+        [
+          1,
+          4,
+          8400
+        ],
+        [
+          1,
+          4,
+          8400
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          8,
+          8400
+        ]
+      ],
+      "macs": 0
+    }
+  ]
+}
