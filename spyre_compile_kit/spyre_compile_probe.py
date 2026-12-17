@@ -222,6 +222,34 @@ def build_attention_probes() -> dict[str, tuple[nn.Module, list[int]]]:
         # --- second matmul (softmax(QK) @ V) alone: attn weights as activation x activation ---
         ("Attn_AV_BMM", Wrap(lambda s, x: torch.bmm(F.softmax(torch.bmm(x, x.transpose(1, 2)), dim=-1), x)), [6, 128, 64]),
     ]
+    # --- round 2: einsum / per-head compiled OK for Q@K^T; test them in realistic attention (distinct Q,K,V) ---
+    def einsum_attn(s, x):
+        q, k, v = qkv(s, x)
+        a = F.softmax(torch.einsum("bqd,bkd->bqk", q, k) * scale, dim=-1)
+        return torch.einsum("bqk,bkd->bqd", a, v)
+
+    def einsum_attn_4d(s, x):
+        q, k, v = qkv(s, x)
+        a = F.softmax(torch.einsum("bhqd,bhkd->bhqk", q, k) * scale, dim=-1)
+        return torch.einsum("bhqk,bhkd->bhqd", a, v)
+
+    def perhead_attn(s, x):
+        q, k, v = qkv(s, x)
+        outs = []
+        for i in range(x.shape[0]):
+            a = F.softmax((q[i] @ k[i].t().contiguous()) * scale, dim=-1)
+            outs.append(a @ v[i])
+        return torch.stack(outs, dim=0)
+
+    probes += [
+        ("R2_Einsum_DistinctQK", Wrap(lambda s, x: torch.einsum("bqd,bkd->bqk", F.linear(x, s.wq), F.linear(x, s.wk)),
+                                      {"wq": w(D, D), "wk": w(D, D)}), [6, 128, 64]),
+        ("R2_Einsum_AV", Wrap(lambda s, x: torch.einsum("bqk,bkd->bqd", F.softmax(torch.einsum("bqd,bkd->bqk", x, x), dim=-1), x)), [6, 128, 64]),
+        ("R2_AttnBlock_Einsum_3D", Wrap(einsum_attn, proj), [6, 128, 64]),
+        ("R2_AttnBlock_Einsum_4D", Wrap(einsum_attn_4d, proj), [1, 6, 128, 64]),
+        ("R2_AttnBlock_Einsum_C2PSA", Wrap(einsum_attn, proj), [2, 400, 64]),
+        ("R2_AttnBlock_PerHead", Wrap(perhead_attn, proj), [6, 128, 64]),
+    ]
     return {name: (mod, shape) for name, mod, shape in probes}
 
 
@@ -433,7 +461,7 @@ def main() -> None:
     ap.add_argument("--batch-sizes", nargs="+", type=int, default=[1], help="Static batch sizes to compile")
     ap.add_argument("--probe-ops", action="store_true", help="Also compile 17 isolated Vision micro-operators")
     ap.add_argument("--probe-attention", action="store_true",
-                    help="Compile attention rewrite variants (SDPA/einsum/per-head/...) and exit unless --models is given")
+                    help="Compile attention rewrite variants (SDPA/einsum/per-head/..., incl. round-2 realistic blocks) and exit unless --models is given")
     ap.add_argument("--output-dir", default="compile_probe_results", help="Directory to write JSON + Markdown report")
     # Internal worker flags for process-isolated compilation
     ap.add_argument("--worker-model", help=argparse.SUPPRESS)
