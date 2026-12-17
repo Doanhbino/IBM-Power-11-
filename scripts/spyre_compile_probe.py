@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
 """IBM Spyre Compile-Only & Layer Statistics Probe (NO Inference / NO Dataset Execution).
 
-Runs in two modes:
-  1. `--mode fx-audit` (Pure Meta-Tensor & TorchDynamo Graph Capture):
-     - Zero data allocation, zero inference execution (`torch.device('meta')`).
-     - Counts PyTorch FX / ATen decomposed layers, verifies 0 graph breaks, checks static shapes.
-  2. `--mode sendnn-compile` (Inside `vllm-spyre` container on IBM Power11):
-     - Triggers `torch_sendnn` (`COMPILATION_MODE=offline`) graph compilation ONLY.
-     - Intercepts the FX GraphModule passed to `sendnn`, logs exact ATen operator statistics,
-       measures offline compilation time, and automatically parses `/tmp/spyre-ffdc-*` if any
-       operator fails compilation.
-     - Optional `--probe-ops` compiles 14 isolated Vision micro-operators to build an exact
-       Spyre Vision Operator Support Matrix.
+Features:
+  - Process-isolated compilation (`subprocess`): Each model & micro-operator compiles in its own
+    child Python process so C++ compiler signals (`SIGABRT` / `SIGSEGV` in `libdeeprt` / `libflex`)
+    are cleanly captured with exact `DtException` / `what()` diagnostics without aborting the sweep.
+  - Strictly Compile & Layer Statistics ONLY: Captures FX & TorchDynamo ATen operator histograms,
+    subgraph counts, graph breaks, compile duration, and Spyre hardware compiler constraints.
 """
 
 from __future__ import annotations
@@ -22,6 +17,9 @@ import importlib.util
 import json
 import os
 import re
+import signal
+import subprocess
+import sys
 import time
 from collections import Counter
 from pathlib import Path
@@ -44,23 +42,35 @@ def load_kit_module(model_dir: Path, device: str = "meta", load_weights: bool = 
     return model, manifest
 
 
-def collect_latest_spyre_ffdc(since_ts: float) -> list[str]:
-    """Scan `/tmp/spyre-ffdc-*` created after `since_ts` for real C++ compiler error lines."""
+def extract_compiler_diagnostics(stderr_stdout: str, since_ts: float) -> list[str]:
+    """Extract crisp `DtException` / `what()` / `Signal` lines from child output & `/tmp/spyre-ffdc-*`."""
     findings: list[str] = []
-    pattern_re = re.compile(r"(DtException|what\(\)|ERRR|Error|Unsupported|not supported|compile_graph)", re.IGNORECASE)
+    key_re = re.compile(
+        r"(DtException:.*|what\(\):.*|Signal Received:.*|KeyError:.*|RuntimeError:.*|ValueError:.*|IndexError:.*|AIU_.*)",
+        re.IGNORECASE,
+    )
+    for line in stderr_stdout.splitlines():
+        s = line.strip()
+        if s and key_re.search(s) and "Saving sendnn-graph" not in s:
+            if s not in findings:
+                findings.append(s[:240])
+    if findings:
+        return findings[:8]
+
+    pattern_re = re.compile(r"(DtException|what\(\)|ERRR|Unsupported|not supported)", re.IGNORECASE)
     for path_str in sorted(glob.glob("/tmp/spyre-ffdc-*")):
         p = Path(path_str)
         try:
             if p.stat().st_mtime < since_ts - 1.0:
                 continue
             files = [p] if p.is_file() else sorted(p.rglob("*"))
-            for fp in files[:20]:
-                if not fp.is_file() or fp.stat().st_size > 8 * 1024 * 1024:
+            for fp in files[:15]:
+                if not fp.is_file() or fp.stat().st_size > 4 * 1024 * 1024:
                     continue
                 for line in fp.read_text(encoding="utf-8", errors="replace").splitlines():
                     if pattern_re.search(line):
-                        findings.append(f"{fp.name}: {line.strip()[:240]}")
-                        if len(findings) >= 15:
+                        findings.append(f"{fp.name}: {line.strip()[:220]}")
+                        if len(findings) >= 8:
                             return findings
         except Exception:
             continue
@@ -71,7 +81,6 @@ def analyze_fx_and_dynamo(model: nn.Module, input_shape: list[int]) -> dict[str,
     """Capture FX & TorchDynamo layer statistics on `meta` tensor without executing compute."""
     x_meta = torch.empty(tuple(input_shape), dtype=torch.float16, device="meta")
 
-    # 1. Symbolic FX graph
     fx_hist: Counter[str] = Counter()
     fx_total = 0
     try:
@@ -84,7 +93,6 @@ def analyze_fx_and_dynamo(model: nn.Module, input_shape: list[int]) -> dict[str,
     except Exception as exc:
         fx_hist[f"symbolic_trace_error:{exc}"] = 1
 
-    # 2. TorchDynamo graph capture audit (0 compute on meta tensor!)
     dynamo_graphs = 0
     dynamo_breaks = 0
     break_reasons: list[str] = []
@@ -125,8 +133,50 @@ def analyze_fx_and_dynamo(model: nn.Module, input_shape: list[int]) -> dict[str,
     }
 
 
-def compile_single_on_sendnn(model: nn.Module, input_shape: list[int], backend_name: str = "sendnn") -> dict[str, Any]:
-    """Trigger `torch_sendnn` offline graph compilation & intercept FX layer stats."""
+def build_micro_op_probes() -> dict[str, tuple[nn.Module, list[int]]]:
+    """17 isolated Vision micro-modules to build exact Spyre `torch_sendnn` Operator Matrix."""
+
+    class OpWrap(nn.Module):
+        def __init__(self, fn, buffers: dict[str, torch.Tensor] | None = None):
+            super().__init__()
+            self._fn = fn
+            for k, v in (buffers or {}).items():
+                self.register_buffer(k, v)
+
+        def forward(self, x):
+            return self._fn(self, x)
+
+    probes = [
+        ("Conv2d_3x3", OpWrap(lambda s, x: F.conv2d(x, s.w, s.b, stride=1, padding=1),
+                              {"w": torch.full((32, 16, 3, 3), 0.01, dtype=torch.float16), "b": torch.zeros((32,), dtype=torch.float16)}), [1, 16, 64, 64]),
+        ("Conv2d_Depthwise", OpWrap(lambda s, x: F.conv2d(x, s.w, s.b, stride=1, padding=1, groups=16),
+                                    {"w": torch.full((16, 1, 3, 3), 0.01, dtype=torch.float16), "b": torch.zeros((16,), dtype=torch.float16)}), [1, 16, 64, 64]),
+        ("Linear_Gemm", OpWrap(lambda s, x: F.linear(x, s.w, s.b),
+                               {"w": torch.full((256, 128), 0.01, dtype=torch.float16), "b": torch.zeros((256,), dtype=torch.float16)}), [1, 64, 128]),
+        ("BMM_3D_Attention", OpWrap(lambda s, x: torch.bmm(x, x.permute(0, 2, 1))), [6, 128, 64]),
+        ("MatMul_4D_Attention", OpWrap(lambda s, x: torch.matmul(x, x.permute(0, 1, 3, 2))), [1, 6, 128, 64]),
+        ("LayerNorm", OpWrap(lambda s, x: F.layer_norm(x, (256,), s.w, s.b, 1e-5),
+                             {"w": torch.ones((256,), dtype=torch.float16), "b": torch.zeros((256,), dtype=torch.float16)}), [1, 128, 256]),
+        ("PRelu_Decomposed_ReLU", OpWrap(lambda s, x: F.relu(x) - s.w * F.relu(-x),
+                                         {"w": torch.full((1, 16, 1, 1), 0.25, dtype=torch.float16)}), [1, 16, 64, 64]),
+        ("PRelu_Native_ATen", OpWrap(lambda s, x: F.prelu(x, s.w),
+                                     {"w": torch.full((16,), 0.25, dtype=torch.float16)}), [1, 16, 64, 64]),
+        ("ReLU", OpWrap(lambda s, x: F.relu(x)), [1, 16, 64, 64]),
+        ("SiLU_YOLO", OpWrap(lambda s, x: x * torch.sigmoid(x)), [1, 16, 64, 64]),
+        ("GELU_Erf_DETR", OpWrap(lambda s, x: 0.5 * x * (1.0 + torch.erf(x * 0.70710678))), [1, 128, 256]),
+        ("Softmax_3D", OpWrap(lambda s, x: F.softmax(x, dim=-1)), [6, 128, 128]),
+        ("MaxPool2d", OpWrap(lambda s, x: F.max_pool2d(x, kernel_size=5, stride=1, padding=2)), [1, 16, 64, 64]),
+        ("AvgPool2d", OpWrap(lambda s, x: F.avg_pool2d(x, kernel_size=2, stride=2, padding=0)), [1, 16, 64, 64]),
+        ("Interpolate_Nearest_Scale2x", OpWrap(lambda s, x: F.interpolate(x, scale_factor=(2.0, 2.0), mode="nearest")), [1, 16, 32, 32]),
+        ("TopK_QuerySelect", OpWrap(lambda s, x: torch.topk(x, k=300, dim=-1).values), [1, 1296]),
+        ("GridSample_Bilinear_DeformAttn", OpWrap(lambda s, x: F.grid_sample(x, s.g, mode="bilinear", padding_mode="zeros", align_corners=False),
+                                                  {"g": torch.zeros((1, 300, 4, 2), dtype=torch.float16)}), [1, 32, 40, 40]),
+    ]
+    return {name: (mod, shape) for name, mod, shape in probes}
+
+
+def _worker_compile_in_process(model: nn.Module, input_shape: list[int], backend_name: str, result_file: Path) -> int:
+    """Executed inside isolated child process so C++ SIGABRT/SIGSEGV cannot kill the parent sweep."""
     torch._dynamo.reset()
     try:
         import torch_sendnn  # noqa: F401
@@ -135,12 +185,13 @@ def compile_single_on_sendnn(model: nn.Module, input_shape: list[int], backend_n
 
     available = torch._dynamo.list_backends()
     if backend_name not in available:
-        return {
+        payload = {
             "status": "SKIPPED_BACKEND_UNAVAILABLE",
             "requested_backend": backend_name,
             "available_backends": available,
-            "hint": "Run inside registry.redhat.io/rhaiis/vllm-spyre-rhel9:3.3 after `source spyre_env.sh <card>`.",
         }
+        result_file.write_text(json.dumps(payload), encoding="utf-8")
+        return 0
 
     inner_backend = torch._dynamo.lookup_backend(backend_name)
     subgraphs_sent: list[dict[str, Any]] = []
@@ -166,15 +217,13 @@ def compile_single_on_sendnn(model: nn.Module, input_shape: list[int], backend_n
         return compiled
 
     x_dummy = torch.zeros(tuple(input_shape), dtype=torch.float16, device="cpu")
-    since_ts = time.time()
     t_wall0 = time.perf_counter()
     try:
         compiled_model = torch.compile(model, backend=inspecting_backend, dynamic=False)
-        # Single trace/compile trigger required by PyTorch 2.x lazy `torch.compile` to invoke `sendnn` compile_graph
         with torch.no_grad():
             _ = compiled_model(x_dummy)
         wall_s = time.perf_counter() - t_wall0
-        return {
+        payload = {
             "status": "COMPILE_OK",
             "backend": backend_name,
             "input_shape": input_shape,
@@ -183,78 +232,120 @@ def compile_single_on_sendnn(model: nn.Module, input_shape: list[int], backend_n
             "subgraphs_compiled": len(subgraphs_sent),
             "subgraphs": subgraphs_sent,
         }
+        result_file.write_text(json.dumps(payload), encoding="utf-8")
+        return 0
     except Exception as exc:
         wall_s = time.perf_counter() - t_wall0
-        ffdc_lines = collect_latest_spyre_ffdc(since_ts)
-        return {
+        payload = {
             "status": "COMPILE_FAILED",
             "backend": backend_name,
             "input_shape": input_shape,
             "compile_wall_seconds": round(wall_s, 3),
             "subgraphs_attempted": subgraphs_sent,
             "python_error": f"{type(exc).__name__}: {exc}",
-            "spyre_ffdc_diagnostics": ffdc_lines,
         }
+        result_file.write_text(json.dumps(payload), encoding="utf-8")
+        return 0
 
 
-def build_micro_op_probes() -> list[tuple[str, nn.Module, list[int]]]:
-    """14 isolated Vision micro-modules to test exact per-operator support on Spyre `torch_sendnn`."""
-
-    class OpWrap(nn.Module):
-        def __init__(self, fn, buffers: dict[str, torch.Tensor] | None = None):
-            super().__init__()
-            self._fn = fn
-            for k, v in (buffers or {}).items():
-                self.register_buffer(k, v)
-
-        def forward(self, x):
-            return self._fn(self, x)
-
-    return [
-        ("Conv2d_3x3", OpWrap(lambda s, x: F.conv2d(x, s.w, s.b, stride=1, padding=1),
-                              {"w": torch.zeros((32, 16, 3, 3), dtype=torch.float16), "b": torch.zeros((32,), dtype=torch.float16)}), [1, 16, 64, 64]),
-        ("Conv2d_Depthwise", OpWrap(lambda s, x: F.conv2d(x, s.w, s.b, stride=1, padding=1, groups=16),
-                                    {"w": torch.zeros((16, 1, 3, 3), dtype=torch.float16), "b": torch.zeros((16,), dtype=torch.float16)}), [1, 16, 64, 64]),
-        ("Linear_Gemm", OpWrap(lambda s, x: F.linear(x, s.w, s.b),
-                               {"w": torch.zeros((256, 128), dtype=torch.float16), "b": torch.zeros((256,), dtype=torch.float16)}), [1, 64, 128]),
-        ("MatMul_4D_Attention", OpWrap(lambda s, x: torch.matmul(x, x.permute(0, 1, 3, 2))), [1, 6, 128, 64]),
-        ("LayerNorm", OpWrap(lambda s, x: F.layer_norm(x, (256,), s.w, s.b, 1e-5),
-                             {"w": torch.ones((256,), dtype=torch.float16), "b": torch.zeros((256,), dtype=torch.float16)}), [1, 128, 256]),
-        ("PRelu_Aroface", OpWrap(lambda s, x: F.prelu(x, s.w),
-                                 {"w": torch.full((16,), 0.25, dtype=torch.float16)}), [1, 16, 64, 64]),
-        ("SiLU_YOLO", OpWrap(lambda s, x: x * torch.sigmoid(x)), [1, 16, 64, 64]),
-        ("GELU_Erf_DETR", OpWrap(lambda s, x: 0.5 * x * (1.0 + torch.erf(x * 0.70710678))), [1, 128, 256]),
-        ("Softmax", OpWrap(lambda s, x: F.softmax(x, dim=-1)), [1, 6, 128, 128]),
-        ("MaxPool2d", OpWrap(lambda s, x: F.max_pool2d(x, kernel_size=5, stride=1, padding=2)), [1, 16, 64, 64]),
-        ("AvgPool2d", OpWrap(lambda s, x: F.avg_pool2d(x, kernel_size=2, stride=2, padding=0)), [1, 16, 64, 64]),
-        ("Interpolate_Nearest_2x", OpWrap(lambda s, x: F.interpolate(x, scale_factor=(2.0, 2.0), mode="nearest")), [1, 16, 32, 32]),
-        ("Interpolate_Nearest_Size", OpWrap(lambda s, x: F.interpolate(x, size=(64, 64), mode="nearest")), [1, 16, 32, 32]),
-        ("TopK_QuerySelect", OpWrap(lambda s, x: torch.topk(x, k=300, dim=-1).values), [1, 1296]),
-        ("GridSample_Bilinear_DeformAttn", OpWrap(lambda s, x: F.grid_sample(x, s.g, mode="bilinear", padding_mode="zeros", align_corners=False),
-                                                  {"g": torch.zeros((1, 300, 4, 2), dtype=torch.float16)}), [1, 32, 40, 40]),
+def run_isolated_compile(
+    kit_dir: Path,
+    backend_name: str,
+    input_shape: list[int],
+    model_slug: str | None = None,
+    micro_op_name: str | None = None,
+    timeout_s: int = 180,
+) -> dict[str, Any]:
+    """Spawn a clean child process to compile 1 model or 1 micro-op safely."""
+    tmp_json = Path(f"/tmp/spyre_probe_worker_{os.getpid()}_{int(time.time()*1000)}.json")
+    cmd = [
+        sys.executable,
+        str(Path(__file__).resolve()),
+        "--kit-dir", str(kit_dir),
+        "--backend", backend_name,
+        "--worker-result", str(tmp_json),
+        "--worker-shape", ",".join(str(d) for d in input_shape),
     ]
+    if model_slug:
+        cmd.extend(["--worker-model", model_slug])
+    elif micro_op_name:
+        cmd.extend(["--worker-micro-op", micro_op_name])
+
+    since_ts = time.time()
+    t0 = time.perf_counter()
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
+        wall_s = round(time.perf_counter() - t0, 3)
+        combined_out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        diags = extract_compiler_diagnostics(combined_out, since_ts)
+
+        if tmp_json.exists():
+            res = json.loads(tmp_json.read_text(encoding="utf-8"))
+            tmp_json.unlink(missing_ok=True)
+            if diags and res.get("status") != "COMPILE_OK":
+                res["spyre_ffdc_diagnostics"] = diags
+            return res
+
+        # Child crashed via C++ signal (e.g. SIGSEGV -11 or SIGABRT -6) before writing JSON
+        sig_note = f"exit_code={proc.returncode}"
+        if proc.returncode < 0:
+            sig_num = -proc.returncode
+            try:
+                sig_name = signal.Signals(sig_num).name
+            except Exception:
+                sig_name = f"SIG{sig_num}"
+            sig_note = f"C++ Signal {sig_num} ({sig_name})"
+        return {
+            "status": "COMPILE_CRASHED",
+            "backend": backend_name,
+            "input_shape": input_shape,
+            "compile_wall_seconds": wall_s,
+            "python_error": sig_note,
+            "spyre_ffdc_diagnostics": diags,
+        }
+    except subprocess.TimeoutExpired:
+        tmp_json.unlink(missing_ok=True)
+        return {
+            "status": "COMPILE_TIMEOUT",
+            "backend": backend_name,
+            "input_shape": input_shape,
+            "compile_wall_seconds": float(timeout_s),
+            "python_error": f"TimeoutExpired after {timeout_s}s",
+        }
 
 
 def render_markdown_summary(report: dict[str, Any]) -> str:
     lines = [
         "# Báo cáo Thống kê Layer & Kết quả Compile Probe trên IBM Spyre",
         "",
-        f"- **Chế độ chạy:** `{report['mode']}` (Chỉ thống kê đồ thị & biên dịch, **không chạy suy luận/benchmark**)",
+        f"- **Chế độ chạy:** `{report['mode']}` (Chỉ thống kê đồ thị & biên dịch cô lập tiến trình, **không chạy suy luận/benchmark**)",
         f"- **PyTorch:** `{report['pytorch_version']}` | **Kiến trúc máy:** `{report['machine']}`",
         f"- **COMPILATION_MODE:** `{report['env'].get('COMPILATION_MODE', 'unset')}` | **Card PCIe:** `{report['env'].get('AIU_WORLD_RANK_0', 'unset')}`",
         "",
-        "## 1. Bảng tổng hợp các Model trong Kit",
+        "## 1. Bảng tổng hợp 9 Gói Model Vision AI",
         "",
-        "| Model (`slug`) | Nhóm bài toán | Input Shape (FP16) | Số Layer phát sinh | FX / Dynamo Ops | Graph Breaks | GFLOPs (B=1) | Trọng số FP16 | Vừa 64MB L3 Spyre? | Trạng thái Compile |",
+        "| Model (`slug`) | Nhóm bài toán | Input Shape (FP16) | Số Layer | FX / Dynamo Ops | Breaks | GFLOPs (B=1) | Trọng số FP16 | Vừa 64MB L3? | Kết quả Compile trên Spyre |",
         "|---|---|---|---:|---:|---:|---:|---:|---|---|",
     ]
     for m in report["models"]:
         fa = m["fx_audit_b1"]
         comp_list = m.get("compile_results", [])
-        comp_str = "Chưa gọi sendnn (fx-audit)" if not comp_list else ", ".join(
-            f"B={c['batch']}: **{c['status']}** ({c.get('compile_wall_seconds', '-')}s)" for c in comp_list
-        )
-        l3_ok = "Có" if m["fits_spyre_64mb_l3_scratchpad"] else "Không (đọc LPDDR5)"
+        if not comp_list:
+            comp_str = "Chưa gọi sendnn (fx-audit)"
+        else:
+            parts = []
+            for c in comp_list:
+                st = c["status"]
+                if st == "SKIPPED_STATIC_B1_EXPORT":
+                    continue
+                diag = ""
+                if st != "COMPILE_OK":
+                    dlist = c.get("spyre_ffdc_diagnostics") or []
+                    err = dlist[0] if dlist else c.get("python_error", "")
+                    diag = f" `{err[:70]}`" if err else ""
+                parts.append(f"B={c['batch']}: **{st}** ({c.get('compile_wall_seconds', '-')}s){diag}")
+            comp_str = "<br>".join(parts)
+        l3_ok = "Có" if m["fits_spyre_64mb_l3_scratchpad"] else "Không (LPDDR5)"
         lines.append(
             f"| `{m['slug']}` | {m['group']} | `{fa['input_shape']}` | {m['emitted_layer_count']} | "
             f"{fa['fx_total_ops']} / {fa['dynamo_captured_ops']} | {fa['dynamo_graph_breaks']} | "
@@ -264,18 +355,20 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
     if report.get("micro_op_matrix"):
         lines.extend([
             "",
-            "## 2. Ma trận Tương thích Toán tử Thị giác (Micro-Operator Compile Matrix)",
+            "## 2. Ma trận Tương thích 17 Toán tử Thị giác trên IBM Spyre (`torch_sendnn`)",
             "",
-            "| Toán tử Vision | Input Shape | Trạng thái `sendnn` | Thời gian biên dịch (s) | Ghi chú / Lỗi FFDC |",
+            "| Toán tử Vision | Input Shape (FP16) | Trạng thái `sendnn` | Thời gian biên dịch (s) | Chẩn đoán C++ DeepRT / Ghi chú |",
             "|---|---|---|---:|---|",
         ])
         for row in report["micro_op_matrix"]:
-            note = row.get("python_error", "OK")
-            if row.get("spyre_ffdc_diagnostics"):
-                note += " | " + row["spyre_ffdc_diagnostics"][0]
+            if row["status"] == "COMPILE_OK":
+                note = "Hỗ trợ phần cứng Spyre (100% Native)"
+            else:
+                dlist = row.get("spyre_ffdc_diagnostics") or []
+                note = " | ".join(dlist[:2]) if dlist else row.get("python_error", "Failed")
             lines.append(
                 f"| `{row['op_name']}` | `{row['input_shape']}` | **{row['status']}** | "
-                f"{row.get('compile_wall_seconds', '-')} | {note[:140]} |"
+                f"{row.get('compile_wall_seconds', '-')} | {note[:160]} |"
             )
     lines.append("")
     return "\n".join(lines)
@@ -288,20 +381,38 @@ def main() -> None:
     ap.add_argument("--backend", default="sendnn", help="torch.compile backend in sendnn-compile mode")
     ap.add_argument("--models", nargs="*", help="Subset of model slugs to process (default: all)")
     ap.add_argument("--batch-sizes", nargs="+", type=int, default=[1], help="Static batch sizes to compile")
-    ap.add_argument("--probe-ops", action="store_true", help="Also compile 14 isolated Vision micro-operators")
+    ap.add_argument("--probe-ops", action="store_true", help="Also compile 17 isolated Vision micro-operators")
     ap.add_argument("--output-dir", default="compile_probe_results", help="Directory to write JSON + Markdown report")
+    # Internal worker flags for process-isolated compilation
+    ap.add_argument("--worker-model", help=argparse.SUPPRESS)
+    ap.add_argument("--worker-micro-op", help=argparse.SUPPRESS)
+    ap.add_argument("--worker-shape", help=argparse.SUPPRESS)
+    ap.add_argument("--worker-result", help=argparse.SUPPRESS)
     args = ap.parse_args()
 
     kit_dir = Path(args.kit_dir).resolve()
     models_root = kit_dir / "models"
     if not models_root.exists():
-        # Fallback if invoked from repo root `scripts/spyre_compile_probe.py`
         alt = kit_dir.parent / "dist" / "spyre_compile_kit" / "models"
         if alt.exists():
             kit_dir = alt.parent
             models_root = alt
-        else:
-            raise FileNotFoundError(f"Cannot locate `models/` directory under {kit_dir}")
+
+    # Isolated child worker entry point
+    if args.worker_result:
+        shape = [int(x) for x in args.worker_shape.split(",")]
+        res_path = Path(args.worker_result)
+        if args.worker_model:
+            mod, _ = load_kit_module(models_root / args.worker_model, device="cpu", load_weights=True)
+            raise SystemExit(_worker_compile_in_process(mod, shape, args.backend, res_path))
+        if args.worker_micro_op:
+            probes = build_micro_op_probes()
+            mod, _ = probes[args.worker_micro_op]
+            mod.eval()
+            raise SystemExit(_worker_compile_in_process(mod, shape, args.backend, res_path))
+
+    if not models_root.exists():
+        raise FileNotFoundError(f"Cannot locate `models/` directory under {kit_dir}")
 
     index_data = json.loads((kit_dir / "kit_index.json").read_text(encoding="utf-8"))
     selected_slugs = set(args.models) if args.models else {m["slug"] for m in index_data["models"]}
@@ -312,13 +423,28 @@ def main() -> None:
         "machine": os.uname().machine,
         "env": {
             k: os.environ.get(k)
-            for k in ("AIU_WORLD_RANK_0", "SENLIB_CONFIG_FILE", "COMPILATION_MODE", "TORCH_DEVICE_BACKEND_AUTOLOAD")
+            for k in ("AIU_WORLD_RANK_0", "SENLIB_DEVEL_CONFIG_FILE", "COMPILATION_MODE", "TORCH_DEVICE_BACKEND_AUTOLOAD")
             if os.environ.get(k) is not None
         },
         "models": [],
         "micro_op_matrix": [],
     }
 
+    if args.probe_ops and args.mode == "sendnn-compile":
+        probes = build_micro_op_probes()
+        print(f"[1/2] Compiling {len(probes)} isolated Vision micro-operators on backend={args.backend!r} (subprocess-isolated)...")
+        for op_name, (_, shape) in probes.items():
+            res = run_isolated_compile(kit_dir, args.backend, shape, micro_op_name=op_name)
+            res["op_name"] = op_name
+            report["micro_op_matrix"].append(res)
+            diag_preview = ""
+            if res["status"] != "COMPILE_OK":
+                dlist = res.get("spyre_ffdc_diagnostics") or []
+                diag_preview = f" -> {dlist[0] if dlist else res.get('python_error', '')}"
+            print(f"  {op_name:32s}: {res['status']:16s} ({res.get('compile_wall_seconds', '-')} s){diag_preview[:120]}")
+        print("")
+
+    print(f"[2/2] Auditing & compiling target Vision models (mode={args.mode})...")
     for item in index_data["models"]:
         slug = item["slug"]
         if slug not in selected_slugs:
@@ -326,7 +452,6 @@ def main() -> None:
         mdir = models_root / slug
         print(f"[{args.mode}] Analyzing `{slug}` ({item['group']})...")
 
-        # Always collect zero-compute Meta/FX/Dynamo layer stats first
         meta_model, manifest = load_kit_module(mdir, device="meta", load_weights=False)
         base_shape = list(manifest["inputs"][0]["shape"])
         fx_audit = analyze_fx_and_dynamo(meta_model, base_shape)
@@ -338,23 +463,25 @@ def main() -> None:
         compile_results: list[dict[str, Any]] = []
         if args.mode == "sendnn-compile":
             supported_batches = set(manifest["meta_verification"]["supported_static_batches_in_b1_graph"])
-            cpu_model, _ = load_kit_module(mdir, device="cpu", load_weights=True)
             for b in args.batch_sizes:
                 if b not in supported_batches:
                     compile_results.append({
                         "batch": b,
                         "status": "SKIPPED_STATIC_B1_EXPORT",
-                        "note": f"Source ONNX has hardcoded batch=1 shapes; supported batches={sorted(supported_batches)}",
+                        "note": f"Source ONNX has hardcoded batch=1 shapes; supported={sorted(supported_batches)}",
                     })
                     continue
                 b_shape = [b] + base_shape[1:]
-                print(f"  -> Compiling `{slug}` with backend={args.backend!r}, static shape={b_shape}...")
-                res = compile_single_on_sendnn(cpu_model, b_shape, backend_name=args.backend)
+                print(f"  -> Compiling `{slug}` (isolated process, backend={args.backend!r}, shape={b_shape})...")
+                res = run_isolated_compile(kit_dir, args.backend, b_shape, model_slug=slug)
                 res["batch"] = b
                 compile_results.append(res)
                 print(f"     Result: {res['status']} ({res.get('compile_wall_seconds', '-')} s)")
-                if res["status"] != "COMPILE_OK" and res.get("python_error"):
-                    print(f"     Error : {res['python_error'][:240]}")
+                if res["status"] != "COMPILE_OK":
+                    dlist = res.get("spyre_ffdc_diagnostics") or []
+                    err_msg = dlist[0] if dlist else res.get("python_error", "")
+                    if err_msg:
+                        print(f"     Reason: {err_msg[:200]}")
 
         report["models"].append({
             "slug": slug,
@@ -368,15 +495,6 @@ def main() -> None:
             "fx_audit_b1": fx_audit,
             "compile_results": compile_results,
         })
-
-    if args.probe_ops and args.mode == "sendnn-compile":
-        print(f"\n[probe-ops] Compiling 14 isolated Vision micro-operators on backend={args.backend!r}...")
-        for op_name, op_mod, shape in build_micro_op_probes():
-            op_mod.eval()
-            res = compile_single_on_sendnn(op_mod, shape, backend_name=args.backend)
-            res["op_name"] = op_name
-            report["micro_op_matrix"].append(res)
-            print(f"  {op_name:32s}: {res['status']} ({res.get('compile_wall_seconds', '-')} s)")
 
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

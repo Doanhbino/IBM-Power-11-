@@ -75,7 +75,7 @@
       ]
     ],
     "fx_symbolic_traceable": true,
-    "fx_call_nodes": 424,
+    "fx_call_nodes": 430,
     "fx_op_histogram": {
       "conv2d": 113,
       "mul": 103,
@@ -83,12 +83,12 @@
       "cat": 26,
       "getitem": 23,
       "add": 21,
-      "reshape": 11,
+      "reshape": 17,
       "split": 10,
       "max_pool2d": 3,
       "permute": 3,
+      "bmm": 2,
       "interpolate": 2,
-      "matmul": 2,
       "softmax": 2,
       "sub": 2,
       "truediv": 1

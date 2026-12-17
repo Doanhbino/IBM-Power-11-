@@ -48,7 +48,7 @@
     "MatMul": 10.0223,
     "Gemm": 0.1704
   },
-  "weight_fp16_mb": 38.25,
+  "weight_fp16_mb": 38.51,
   "fits_spyre_64mb_l3_scratchpad": true,
   "emitted_op_histogram": {
     "Add": 115,
@@ -113,13 +113,13 @@
       ]
     ],
     "fx_symbolic_traceable": true,
-    "fx_call_nodes": 664,
+    "fx_call_nodes": 688,
     "fx_op_histogram": {
       "add": 115,
-      "reshape": 70,
+      "reshape": 94,
       "mul": 66,
-      "matmul": 61,
       "conv2d": 57,
+      "linear": 53,
       "permute": 49,
       "relu": 33,
       "sigmoid": 32,
@@ -133,8 +133,9 @@
       "clamp": 9,
       "grid_sample": 9,
       "unsqueeze": 9,
+      "bmm": 8,
       "softmax": 7,
-      "linear": 4,
+      "matmul": 4,
       "avg_pool2d": 3,
       "log": 3,
       "split": 3,

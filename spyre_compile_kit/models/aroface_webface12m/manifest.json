@@ -67,12 +67,14 @@
       ]
     ],
     "fx_symbolic_traceable": true,
-    "fx_call_nodes": 306,
+    "fx_call_nodes": 506,
     "fx_op_histogram": {
       "conv2d": 103,
+      "mul": 101,
       "add": 100,
-      "mul": 51,
-      "prelu": 50,
+      "relu": 100,
+      "neg": 50,
+      "sub": 50,
       "flatten": 1,
       "linear": 1
     },

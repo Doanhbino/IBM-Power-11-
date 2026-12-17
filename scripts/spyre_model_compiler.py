@@ -575,7 +575,25 @@ class MetaGraphCompiler:
                 b_m = b_m.to(a_m.dtype)
             y_m = torch.matmul(a_m, b_m)
             macs = int(np.prod(y_m.shape) * a_m.shape[-1])
-            self._bind_out(outs[0], y_m, f"torch.matmul({self._expr(ins[0])}, {self._expr(ins[1])})")
+            a_e = self._expr(ins[0], require_tensor=True)
+            # Spyre DeepRT natively supports F.linear (COMPILE_OK 0.67s), whereas 3D@2D or 4D@4D torch.matmul
+            # triggers sengraphFoldingHelper !misMatch / stickify range_check. Lower to F.linear or 3D torch.bmm!
+            if b_m.ndim == 2 and ins[1] in self.initializers and a_m.ndim >= 2:
+                w_t = np.ascontiguousarray(self.initializers[ins[1]].T)
+                wt_e = self._ensure_buffer(f"{ins[1]}__linT_{idx}", w_t)
+                rhs = f"F.linear({a_e}, {wt_e})"
+            elif a_m.ndim == 4 and b_m.ndim == 4 and a_m.shape[0] == b_m.shape[0] and a_m.shape[1] == b_m.shape[1]:
+                bh = int(a_m.shape[0] * a_m.shape[1])
+                m_dim, k_dim, n_dim = int(a_m.shape[2]), int(a_m.shape[3]), int(b_m.shape[3])
+                out_4d = (int(a_m.shape[0]), int(a_m.shape[1]), m_dim, n_dim)
+                b_e = self._expr(ins[1], require_tensor=True)
+                rhs = (
+                    f"torch.bmm({a_e}.reshape({(bh, m_dim, k_dim)}), "
+                    f"{b_e}.reshape({(bh, k_dim, n_dim)})).reshape({out_4d})"
+                )
+            else:
+                rhs = f"torch.matmul({a_e}, {self._expr(ins[1], require_tensor=True)})"
+            self._bind_out(outs[0], y_m, rhs)
             return macs
 
         if op in ("LayerNormalization", "VsxLayerNorm"):
@@ -589,15 +607,22 @@ class MetaGraphCompiler:
             return 0
 
         if op == "PRelu":
+            # Spyre torch_sendnn / libflex segfaults on native `aten.prelu` (KeyError SenSuperNodeV2 / SIGSEGV).
+            # Decompose algebraically: PRelu(x, w) == ReLU(x) - w * ReLU(-x), using only supported ReLU + Mul + Sub!
             x_m = self._meta(ins[0])
+            x_e = self._expr(ins[0], require_tensor=True)
             if ins[1] in self.initializers:
-                w_expr = self._ensure_buffer(ins[1], self.initializers[ins[1]], force_1d=True)
-                w_m = torch.empty((self.initializers[ins[1]].size,), dtype=x_m.dtype, device="meta")
+                raw_w = self.initializers[ins[1]]
+                c_dim = raw_w.size
+                bcast_shape = [1, c_dim] + [1] * max(0, x_m.ndim - 2) if c_dim > 1 else [1]
+                w_reshaped = np.ascontiguousarray(raw_w.reshape(bcast_shape))
+                w_expr = self._ensure_buffer(f"{ins[1]}__prelu_bcast_{idx}", w_reshaped)
+                w_m = torch.empty(tuple(bcast_shape), dtype=x_m.dtype, device="meta")
             else:
-                w_m = self._meta(ins[1]).reshape(-1)
-                w_expr = f"{self._expr(ins[1])}.reshape(-1)"
-            y_m = F.prelu(x_m, w_m)
-            self._bind_out(outs[0], y_m, f"F.prelu({self._expr(ins[0])}, {w_expr})")
+                w_m = self._meta(ins[1])
+                w_expr = self._expr(ins[1], require_tensor=True)
+            y_m = F.relu(x_m) - w_m * F.relu(-x_m)
+            self._bind_out(outs[0], y_m, f"(F.relu({x_e}) - {w_expr} * F.relu(-{x_e}))")
             return 0
 
         if op == "Relu":

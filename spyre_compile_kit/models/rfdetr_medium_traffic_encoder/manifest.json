@@ -101,14 +101,15 @@
       ]
     ],
     "fx_symbolic_traceable": true,
-    "fx_call_nodes": 546,
+    "fx_call_nodes": 618,
     "fx_op_histogram": {
+      "reshape": 143,
       "add": 111,
-      "matmul": 98,
       "mul": 80,
       "permute": 77,
-      "reshape": 71,
+      "linear": 74,
       "layer_norm": 38,
+      "bmm": 24,
       "erf": 12,
       "softmax": 12,
       "truediv": 12,
