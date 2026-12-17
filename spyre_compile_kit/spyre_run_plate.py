@@ -76,9 +76,11 @@ def main() -> None:
     ap.add_argument("--warmup", type=int, default=5)
     ap.add_argument("--iters", type=int, default=50)
     ap.add_argument("--out", default="results_run/plate_run.json")
+    ap.add_argument("--threads", type=int, default=16, help="torch CPU threads (default 16; 512 oversubscribes)")
     a = ap.parse_args()
 
     import torch
+    torch.set_num_threads(a.threads)
     if a.mode != "cpu" and a.backend == "sendnn":
         try:
             import torch_sendnn  # noqa: F401
