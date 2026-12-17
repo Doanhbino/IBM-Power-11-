@@ -942,8 +942,12 @@ class MetaGraphCompiler:
 
         buf_lines: list[str] = []
         for attr, t in self.buffers.items():
-            dt_str = {torch.float16: "torch.float16", torch.int64: "torch.int64", torch.bool: "torch.bool"}[t.dtype]
-            buf_lines.append(f"        self.register_buffer('{attr}', torch.empty({tuple(t.shape)}, dtype={dt_str}))")
+            if t.dtype == torch.float16:
+                buf_lines.append(f"        self.register_buffer('{attr}', torch.full({tuple(t.shape)}, 0.01, dtype=torch.float16))")
+            elif t.dtype == torch.int64:
+                buf_lines.append(f"        self.register_buffer('{attr}', torch.zeros({tuple(t.shape)}, dtype=torch.int64))")
+            else:
+                buf_lines.append(f"        self.register_buffer('{attr}', torch.zeros({tuple(t.shape)}, dtype=torch.bool))")
 
         header = [
             "#!/usr/bin/env python3",
@@ -973,7 +977,7 @@ class MetaGraphCompiler:
             "    with torch.device(device):",
             f"        model = {class_name}()",
             "    model.eval()",
-            "    if weights_path is not None and device != 'meta':",
+            "    if weights_path is not None and device != 'meta' and Path(weights_path).is_file():",
             "        state = torch.load(str(weights_path), map_location=device, weights_only=True)",
             "        model.load_state_dict(state, strict=True)",
             "    return model",

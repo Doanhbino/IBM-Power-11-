@@ -1,0 +1,1384 @@
+{
+  "schema_version": 1,
+  "purpose": "IBM Power11 Spyre Offline Compile & Layer Statistics Kit (No Inference Execution)",
+  "models": [
+    {
+      "slug": "aroface_webface12m",
+      "class_name": "SpyreArofaceWebFace12M",
+      "group": "Face Recognition (Aroface)",
+      "source_onnx": "face/aroface_adaface_webface12m.onnx",
+      "note": "Full ResNet100/IR101 ArcFace/AdaFace embedding [B, 512]; 50 BatchNorm layers pre-fused into Conv.",
+      "inputs": [
+        {
+          "name": "input",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            112,
+            112
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "embedding",
+          "var": "embedding",
+          "shape": [
+            1,
+            512
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 255,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 12089606144,
+      "total_gflops_b1": 24.1792,
+      "gflops_by_op_b1": {
+        "Conv": 24.1535,
+        "Gemm": 0.0257
+      },
+      "weight_fp16_mb": 124.23,
+      "fits_spyre_64mb_l3_scratchpad": false,
+      "emitted_op_histogram": {
+        "Conv": 103,
+        "BatchNormalization": 51,
+        "PRelu": 50,
+        "Add": 49,
+        "Flatten": 1,
+        "Gemm": 1
+      },
+      "emitted_category_histogram": {
+        "Compute_MAC": 104,
+        "Normalization": 51,
+        "Activation": 50,
+        "Tensor_View_Math": 50
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1,
+          4,
+          8,
+          16
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            512
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 306,
+        "fx_op_histogram": {
+          "conv2d": 103,
+          "add": 100,
+          "mul": 51,
+          "prelu": 50,
+          "flatten": 1,
+          "linear": 1
+        },
+        "notes": {}
+      }
+    },
+    {
+      "slug": "faces_yolov5_spyre_cut",
+      "class_name": "SpyreYolov5FaceCut",
+      "group": "Face Detection (YOLOv5-face)",
+      "source_onnx": "face/faces.onnx",
+      "note": "Partitioned after 3 Detect Conv 1x1 heads (80x80, 40x40, 20x20); dynamic coordinate decode & NMS kept on CPU.",
+      "inputs": [
+        {
+          "name": "input",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "/model.23/m.0/Conv_output_0",
+          "var": "_model_23_m_0_Conv_output_0",
+          "shape": [
+            1,
+            48,
+            80,
+            80
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "/model.23/m.1/Conv_output_0",
+          "var": "_model_23_m_1_Conv_output_0",
+          "shape": [
+            1,
+            48,
+            40,
+            40
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "/model.23/m.2/Conv_output_0",
+          "var": "_model_23_m_2_Conv_output_0",
+          "shape": [
+            1,
+            48,
+            20,
+            20
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 296,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 24094310400,
+      "total_gflops_b1": 48.1886,
+      "gflops_by_op_b1": {
+        "Conv": 48.1886
+      },
+      "weight_fp16_mb": 40.14,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 88,
+        "Mul": 85,
+        "Sigmoid": 85,
+        "Add": 14,
+        "Concat": 14,
+        "Cast": 4,
+        "MaxPool": 4,
+        "Resize": 2
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 117,
+        "Compute_MAC": 88,
+        "Activation": 85,
+        "Spatial_Pool_Interp": 6
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1,
+          4,
+          8
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            48,
+            80,
+            80
+          ],
+          [
+            1,
+            48,
+            40,
+            40
+          ],
+          [
+            1,
+            48,
+            20,
+            20
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 297,
+        "fx_op_histogram": {
+          "conv2d": 88,
+          "mul": 85,
+          "sigmoid": 85,
+          "add": 14,
+          "cat": 14,
+          "max_pool2d": 4,
+          "to": 4,
+          "interpolate": 2,
+          "pad": 1
+        },
+        "notes": {}
+      }
+    },
+    {
+      "slug": "scrfd_10g_spyre_cut",
+      "class_name": "SpyreScrfd10GCut",
+      "group": "Face Detection (SCRFD-10G + 5 Landmarks)",
+      "source_onnx": "face/scrfd_10g_bnkps_batch_nms.onnx",
+      "note": "Partitioned before embedded postprocess/NonMaxSuppression; outputs 9 static cls/reg/kps Conv heads across strides 8/16/32.",
+      "inputs": [
+        {
+          "name": "input",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "441",
+          "var": "v_441",
+          "shape": [
+            1,
+            2,
+            80,
+            80
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "443",
+          "var": "v_443",
+          "shape": [
+            1,
+            8,
+            80,
+            80
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "444",
+          "var": "v_444",
+          "shape": [
+            1,
+            20,
+            80,
+            80
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "464",
+          "var": "v_464",
+          "shape": [
+            1,
+            2,
+            40,
+            40
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "466",
+          "var": "v_466",
+          "shape": [
+            1,
+            8,
+            40,
+            40
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "467",
+          "var": "v_467",
+          "shape": [
+            1,
+            20,
+            40,
+            40
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "487",
+          "var": "v_487",
+          "shape": [
+            1,
+            2,
+            20,
+            20
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "489",
+          "var": "v_489",
+          "shape": [
+            1,
+            8,
+            20,
+            20
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "490",
+          "var": "v_490",
+          "shape": [
+            1,
+            20,
+            20,
+            20
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 121,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 13340684800,
+      "total_gflops_b1": 26.6814,
+      "gflops_by_op_b1": {
+        "Conv": 26.6814
+      },
+      "weight_fp16_mb": 8.06,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 58,
+        "Relu": 36,
+        "Add": 17,
+        "Mul": 4,
+        "AveragePool": 3,
+        "Resize": 2,
+        "MaxPool": 1
+      },
+      "emitted_category_histogram": {
+        "Compute_MAC": 58,
+        "Activation": 36,
+        "Tensor_View_Math": 21,
+        "Spatial_Pool_Interp": 6
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1,
+          4,
+          8
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            2,
+            80,
+            80
+          ],
+          [
+            1,
+            8,
+            80,
+            80
+          ],
+          [
+            1,
+            20,
+            80,
+            80
+          ],
+          [
+            1,
+            2,
+            40,
+            40
+          ],
+          [
+            1,
+            8,
+            40,
+            40
+          ],
+          [
+            1,
+            20,
+            40,
+            40
+          ],
+          [
+            1,
+            2,
+            20,
+            20
+          ],
+          [
+            1,
+            8,
+            20,
+            20
+          ],
+          [
+            1,
+            20,
+            20,
+            20
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 121,
+        "fx_op_histogram": {
+          "conv2d": 58,
+          "relu": 36,
+          "add": 17,
+          "mul": 4,
+          "avg_pool2d": 3,
+          "interpolate": 2,
+          "max_pool2d": 1
+        },
+        "notes": {}
+      }
+    },
+    {
+      "slug": "person_face_640",
+      "class_name": "SpyrePersonFace640",
+      "group": "Person + Face Joint Detection",
+      "source_onnx": "person/person_face_640.onnx",
+      "note": "Full 188-node static joint detector (9 SCRFD face heads + 3 YOLOv8 person heads); 0 dynamic NMS ops.",
+      "inputs": [
+        {
+          "name": "input",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "441",
+          "var": "v_441",
+          "shape": [
+            1,
+            2,
+            80,
+            80
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "443",
+          "var": "v_443",
+          "shape": [
+            1,
+            8,
+            80,
+            80
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "444",
+          "var": "v_444",
+          "shape": [
+            1,
+            20,
+            80,
+            80
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "464",
+          "var": "v_464",
+          "shape": [
+            1,
+            2,
+            40,
+            40
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "466",
+          "var": "v_466",
+          "shape": [
+            1,
+            8,
+            40,
+            40
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "467",
+          "var": "v_467",
+          "shape": [
+            1,
+            20,
+            40,
+            40
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "487",
+          "var": "v_487",
+          "shape": [
+            1,
+            2,
+            20,
+            20
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "489",
+          "var": "v_489",
+          "shape": [
+            1,
+            8,
+            20,
+            20
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "490",
+          "var": "v_490",
+          "shape": [
+            1,
+            20,
+            20,
+            20
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "person//head/Concat_output_0",
+          "var": "person__head_Concat_output_0",
+          "shape": [
+            1,
+            65,
+            80,
+            80
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "person//head/Concat_1_output_0",
+          "var": "person__head_Concat_1_output_0",
+          "shape": [
+            1,
+            65,
+            40,
+            40
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "person//head/Concat_2_output_0",
+          "var": "person__head_Concat_2_output_0",
+          "shape": [
+            1,
+            65,
+            20,
+            20
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 166,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 14430332800,
+      "total_gflops_b1": 28.8607,
+      "gflops_by_op_b1": {
+        "Conv": 28.8607
+      },
+      "weight_fp16_mb": 8.8,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 76,
+        "Relu": 36,
+        "Add": 17,
+        "Mul": 16,
+        "Sigmoid": 12,
+        "AveragePool": 3,
+        "Concat": 3,
+        "Resize": 2,
+        "MaxPool": 1
+      },
+      "emitted_category_histogram": {
+        "Compute_MAC": 76,
+        "Activation": 48,
+        "Tensor_View_Math": 36,
+        "Spatial_Pool_Interp": 6
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1,
+          4,
+          8
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            2,
+            80,
+            80
+          ],
+          [
+            1,
+            8,
+            80,
+            80
+          ],
+          [
+            1,
+            20,
+            80,
+            80
+          ],
+          [
+            1,
+            2,
+            40,
+            40
+          ],
+          [
+            1,
+            8,
+            40,
+            40
+          ],
+          [
+            1,
+            20,
+            40,
+            40
+          ],
+          [
+            1,
+            2,
+            20,
+            20
+          ],
+          [
+            1,
+            8,
+            20,
+            20
+          ],
+          [
+            1,
+            20,
+            20,
+            20
+          ],
+          [
+            1,
+            65,
+            80,
+            80
+          ],
+          [
+            1,
+            65,
+            40,
+            40
+          ],
+          [
+            1,
+            65,
+            20,
+            20
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 166,
+        "fx_op_histogram": {
+          "conv2d": 76,
+          "relu": 36,
+          "add": 17,
+          "mul": 16,
+          "sigmoid": 12,
+          "avg_pool2d": 3,
+          "cat": 3,
+          "interpolate": 2,
+          "max_pool2d": 1
+        },
+        "notes": {}
+      }
+    },
+    {
+      "slug": "rtdetrv2_r18_base_encoder",
+      "class_name": "SpyreRtDetrV2R18Encoder",
+      "group": "RT-DETR Base (COCO 80-cls: Traffic & Person) - Static Encoder Cut",
+      "source_onnx": "person/rtdetrv2-r18-120e.onnx",
+      "note": "100% static ResNet18vd Backbone + HybridEncoder (AIFI Transformer + CCFPN) + Encoder Score/BBox heads (cut right before TopK & GridSample).",
+      "inputs": [
+        {
+          "name": "images",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "/model/decoder/enc_output/norm/Add_1_output_0",
+          "var": "_model_decoder_enc_output_norm_Add_1_output_0",
+          "shape": [
+            1,
+            8400,
+            256
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "/model/decoder/enc_score_head/Add_output_0",
+          "var": "_model_decoder_enc_score_head_Add_output_0",
+          "shape": [
+            1,
+            8400,
+            80
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "/model/decoder/Add_output_0",
+          "var": "_model_decoder_Add_output_0",
+          "shape": [
+            1,
+            8400,
+            4
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 251,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 27384627200,
+      "total_gflops_b1": 54.7693,
+      "gflops_by_op_b1": {
+        "Conv": 50.312,
+        "MatMul": 4.4048,
+        "Gemm": 0.0524
+      },
+      "weight_fp16_mb": 31.5,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 57,
+        "Mul": 36,
+        "Add": 33,
+        "Sigmoid": 28,
+        "Relu": 21,
+        "Reshape": 13,
+        "Transpose": 13,
+        "MatMul": 12,
+        "ReduceMean": 6,
+        "Sqrt": 6,
+        "Concat": 5,
+        "Div": 5,
+        "AveragePool": 3,
+        "Pow": 3,
+        "Sub": 3,
+        "Resize": 2,
+        "Cast": 1,
+        "Erf": 1,
+        "Gemm": 1,
+        "MaxPool": 1,
+        "Softmax": 1
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 124,
+        "Compute_MAC": 70,
+        "Activation": 51,
+        "Spatial_Pool_Interp": 6
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            8400,
+            256
+          ],
+          [
+            1,
+            8400,
+            80
+          ],
+          [
+            1,
+            8400,
+            4
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 246,
+        "fx_op_histogram": {
+          "conv2d": 57,
+          "mul": 36,
+          "add": 33,
+          "sigmoid": 28,
+          "relu": 21,
+          "permute": 13,
+          "reshape": 13,
+          "matmul": 12,
+          "mean": 6,
+          "cat": 5,
+          "truediv": 4,
+          "avg_pool2d": 3,
+          "pow": 3,
+          "sqrt": 3,
+          "sub": 3,
+          "interpolate": 2,
+          "erf": 1,
+          "linear": 1,
+          "max_pool2d": 1,
+          "softmax": 1
+        },
+        "notes": {}
+      }
+    },
+    {
+      "slug": "rtdetrv2_r18_base_full",
+      "class_name": "SpyreRtDetrV2R18Full",
+      "group": "RT-DETR Base (COCO 80-cls: Traffic & Person) - Full Graph Probe",
+      "source_onnx": "person/rtdetrv2-r18-120e.onnx",
+      "note": "Full RT-DETRv2-R18 including TopK query selection & 9 MSDeformAttn GridSample ops (shape-folded to test full Spyre compiler support).",
+      "inputs": [
+        {
+          "name": "images",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "logits",
+          "var": "logits",
+          "shape": [
+            1,
+            300,
+            80
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "boxes",
+          "var": "boxes",
+          "shape": [
+            1,
+            300,
+            4
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 680,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 30252339200,
+      "total_gflops_b1": 60.5047,
+      "gflops_by_op_b1": {
+        "Conv": 50.312,
+        "MatMul": 10.0223,
+        "Gemm": 0.1704
+      },
+      "weight_fp16_mb": 38.25,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Add": 115,
+        "Reshape": 70,
+        "Mul": 66,
+        "MatMul": 61,
+        "Conv": 57,
+        "Transpose": 49,
+        "Relu": 33,
+        "Sigmoid": 32,
+        "ReduceMean": 24,
+        "Sqrt": 24,
+        "Div": 20,
+        "Sub": 18,
+        "Slice": 15,
+        "Pow": 12,
+        "Concat": 10,
+        "Clip": 9,
+        "GridSample": 9,
+        "Unsqueeze": 9,
+        "Softmax": 7,
+        "Identity": 6,
+        "Cast": 4,
+        "Gemm": 4,
+        "AveragePool": 3,
+        "Log": 3,
+        "ReduceSum": 3,
+        "Split": 3,
+        "Expand": 2,
+        "Gather": 2,
+        "GatherElements": 2,
+        "Resize": 2,
+        "Tile": 2,
+        "Erf": 1,
+        "MaxPool": 1,
+        "ReduceMax": 1,
+        "TopK": 1
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 469,
+        "Compute_MAC": 122,
+        "Activation": 73,
+        "Deformable_Sampling": 9,
+        "Spatial_Pool_Interp": 6,
+        "Dynamic_Selection": 1
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            300,
+            80
+          ],
+          [
+            1,
+            300,
+            4
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 664,
+        "fx_op_histogram": {
+          "add": 115,
+          "reshape": 70,
+          "mul": 66,
+          "matmul": 61,
+          "conv2d": 57,
+          "permute": 49,
+          "relu": 33,
+          "sigmoid": 32,
+          "getitem": 24,
+          "mean": 24,
+          "sub": 18,
+          "truediv": 16,
+          "pow": 12,
+          "sqrt": 12,
+          "cat": 10,
+          "clamp": 9,
+          "grid_sample": 9,
+          "unsqueeze": 9,
+          "softmax": 7,
+          "linear": 4,
+          "avg_pool2d": 3,
+          "log": 3,
+          "split": 3,
+          "sum": 3,
+          "expand": 2,
+          "gather": 2,
+          "interpolate": 2,
+          "repeat": 2,
+          "select": 2,
+          "amax": 1,
+          "erf": 1,
+          "getattr": 1,
+          "max_pool2d": 1,
+          "topk": 1
+        },
+        "notes": {}
+      }
+    },
+    {
+      "slug": "yolo11m_traffic",
+      "class_name": "SpyreYolo11mTraffic",
+      "group": "Traffic Detection (YOLO11m 4-cls)",
+      "source_onnx": "traffic/yolo11m_traffic.onnx",
+      "note": "Full 403-node YOLO11m with C2PSA Self-Attention block -> static output [B, 8, 8400] before CPU NMS.",
+      "inputs": [
+        {
+          "name": "images",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output0",
+          "var": "output0",
+          "shape": [
+            1,
+            8,
+            8400
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 403,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 33888793600,
+      "total_gflops_b1": 67.7776,
+      "gflops_by_op_b1": {
+        "Conv": 67.6547,
+        "MatMul": 0.1229
+      },
+      "weight_fp16_mb": 38.29,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 113,
+        "Mul": 103,
+        "Sigmoid": 102,
+        "Concat": 26,
+        "Add": 21,
+        "Reshape": 11,
+        "Split": 10,
+        "MaxPool": 3,
+        "Transpose": 3,
+        "MatMul": 2,
+        "Resize": 2,
+        "Slice": 2,
+        "Softmax": 2,
+        "Sub": 2,
+        "Div": 1
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 179,
+        "Compute_MAC": 115,
+        "Activation": 104,
+        "Spatial_Pool_Interp": 5
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            8,
+            8400
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 424,
+        "fx_op_histogram": {
+          "conv2d": 113,
+          "mul": 103,
+          "sigmoid": 102,
+          "cat": 26,
+          "getitem": 23,
+          "add": 21,
+          "reshape": 11,
+          "split": 10,
+          "max_pool2d": 3,
+          "permute": 3,
+          "interpolate": 2,
+          "matmul": 2,
+          "softmax": 2,
+          "sub": 2,
+          "truediv": 1
+        },
+        "notes": {
+          "4": "shape '[1, 4, 128, 400]' is invalid for input of size 819200",
+          "8": "shape '[1, 4, 128, 400]' is invalid for input of size 1638400"
+        }
+      }
+    },
+    {
+      "slug": "rfdetr_medium_traffic_encoder",
+      "class_name": "SpyreRfDetrMediumEncoder",
+      "group": "Traffic Detection (RF-DETR Medium 576) - Static ViT+Projector Cut",
+      "source_onnx": "traffic/rfdetr_medium_traffic_576.onnx",
+      "note": "100% static DINOv2 ViT-12 Global-Attention Backbone + Multi-scale Projector + Encoder Projection (>90% of total FLOPs, cut before TopK/GridSample).",
+      "inputs": [
+        {
+          "name": "input",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            576,
+            576
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "/transformer/enc_output_norm.0/LayerNormalization_output_0",
+          "var": "_transformer_enc_output_norm_0_LayerNormalization_output_0",
+          "shape": [
+            1,
+            1296,
+            256
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "/transformer/enc_out_class_embed.0/Add_output_0",
+          "var": "_transformer_enc_out_class_embed_0_Add_output_0",
+          "shape": [
+            1,
+            1296,
+            5
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 626,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 36755205120,
+      "total_gflops_b1": 73.5104,
+      "gflops_by_op_b1": {
+        "Conv": 4.5015,
+        "MatMul": 69.0089
+      },
+      "weight_fp16_mb": 45.04,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Add": 112,
+        "MatMul": 98,
+        "Mul": 80,
+        "Transpose": 77,
+        "Reshape": 72,
+        "LayerNormalization": 38,
+        "Sqrt": 36,
+        "Div": 25,
+        "Cast": 16,
+        "Erf": 12,
+        "Softmax": 12,
+        "Conv": 9,
+        "Sigmoid": 8,
+        "Concat": 7,
+        "Slice": 6,
+        "Expand": 4,
+        "Not": 3,
+        "Unsqueeze": 3,
+        "Greater": 2,
+        "And": 1,
+        "Less": 1,
+        "ReduceSum": 1,
+        "Split": 1,
+        "Tile": 1,
+        "Where": 1
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 448,
+        "Compute_MAC": 107,
+        "Normalization": 38,
+        "Activation": 32,
+        "Conditional_Select": 1
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            1296,
+            256
+          ],
+          [
+            1,
+            1296,
+            5
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 546,
+        "fx_op_histogram": {
+          "add": 111,
+          "matmul": 98,
+          "mul": 80,
+          "permute": 77,
+          "reshape": 71,
+          "layer_norm": 38,
+          "erf": 12,
+          "softmax": 12,
+          "truediv": 12,
+          "conv2d": 9,
+          "getitem": 8,
+          "sigmoid": 8,
+          "cat": 4,
+          "to": 2,
+          "expand": 1,
+          "repeat": 1,
+          "split": 1,
+          "where": 1
+        },
+        "notes": {}
+      }
+    },
+    {
+      "slug": "rfdetr_medium_traffic_full",
+      "class_name": "SpyreRfDetrMediumFull",
+      "group": "Traffic Detection (RF-DETR Medium 576) - Full Graph Probe",
+      "source_onnx": "traffic/rfdetr_medium_traffic_576.onnx",
+      "note": "Full RF-DETR Medium 576 (shape-folded) to probe TopK + GatherElements + 4 GridSample ops on Spyre sendnn.",
+      "inputs": [
+        {
+          "name": "input",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            576,
+            576
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "dets",
+          "var": "dets",
+          "shape": [
+            1,
+            300,
+            4
+          ],
+          "dtype": "torch.float16"
+        },
+        {
+          "name": "labels",
+          "var": "labels",
+          "shape": [
+            1,
+            300,
+            5
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 1059,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 39098886144,
+      "total_gflops_b1": 78.1978,
+      "gflops_by_op_b1": {
+        "Conv": 4.5015,
+        "MatMul": 73.5389,
+        "Gemm": 0.1573
+      },
+      "weight_fp16_mb": 57.3,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Add": 184,
+        "MatMul": 151,
+        "Reshape": 137,
+        "Transpose": 125,
+        "Mul": 114,
+        "LayerNormalization": 51,
+        "Sqrt": 48,
+        "Div": 37,
+        "Slice": 35,
+        "Cast": 22,
+        "Softmax": 20,
+        "Unsqueeze": 19,
+        "Concat": 17,
+        "Erf": 12,
+        "Conv": 9,
+        "Expand": 9,
+        "Relu": 9,
+        "Sigmoid": 8,
+        "ReduceSum": 5,
+        "Split": 5,
+        "Cos": 4,
+        "Gather": 4,
+        "Gemm": 4,
+        "GridSample": 4,
+        "Sin": 4,
+        "Sub": 4,
+        "Exp": 3,
+        "Not": 3,
+        "GatherElements": 2,
+        "Greater": 2,
+        "Tile": 2,
+        "Where": 2,
+        "And": 1,
+        "Less": 1,
+        "ReduceMax": 1,
+        "TopK": 1
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 788,
+        "Compute_MAC": 164,
+        "Normalization": 51,
+        "Activation": 49,
+        "Deformable_Sampling": 4,
+        "Conditional_Select": 2,
+        "Dynamic_Selection": 1
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            300,
+            4
+          ],
+          [
+            1,
+            300,
+            5
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 948,
+        "fx_op_histogram": {
+          "add": 182,
+          "matmul": 150,
+          "reshape": 134,
+          "permute": 123,
+          "mul": 114,
+          "layer_norm": 51,
+          "getitem": 37,
+          "softmax": 20,
+          "truediv": 20,
+          "unsqueeze": 16,
+          "cat": 14,
+          "erf": 12,
+          "conv2d": 9,
+          "relu": 9,
+          "sigmoid": 8,
+          "split": 5,
+          "cos": 4,
+          "expand": 4,
+          "grid_sample": 4,
+          "linear": 4,
+          "select": 4,
+          "sin": 4,
+          "sub": 4,
+          "sum": 4,
+          "exp": 2,
+          "gather": 2,
+          "repeat": 2,
+          "to": 2,
+          "amax": 1,
+          "getattr": 1,
+          "topk": 1,
+          "where": 1
+        },
+        "notes": {}
+      }
+    }
+  ]
+}
