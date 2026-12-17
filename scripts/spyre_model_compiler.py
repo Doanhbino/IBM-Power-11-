@@ -722,8 +722,15 @@ class MetaGraphCompiler:
                 sc = self.const_env[ins[2]].reshape(-1)
                 target_hw = (int(round(x_m.shape[-2] * float(sc[-2]))), int(round(x_m.shape[-1] * float(sc[-1]))))
             align = False if pt_mode in ("bilinear", "bicubic") else None
-            y_m = F.interpolate(x_m, size=target_hw, mode=pt_mode, align_corners=align)
-            rhs = f"F.interpolate({self._expr(ins[0])}, size={target_hw}, mode={pt_mode!r}, align_corners={align!r})"
+            in_h, in_w = int(x_m.shape[-2]), int(x_m.shape[-1])
+            # torch_sendnn's upsample converter indexes `scale_factors[0]`, so pass explicit `scale_factor=(sh, sw)`!
+            if in_h > 0 and in_w > 0:
+                scale_hw = (round(target_hw[0] / in_h, 6), round(target_hw[1] / in_w, 6))
+                y_m = F.interpolate(x_m, scale_factor=scale_hw, mode=pt_mode, align_corners=align)
+                rhs = f"F.interpolate({self._expr(ins[0])}, scale_factor={scale_hw}, mode={pt_mode!r}, align_corners={align!r})"
+            else:
+                y_m = F.interpolate(x_m, size=target_hw, mode=pt_mode, align_corners=align)
+                rhs = f"F.interpolate({self._expr(ins[0])}, size={target_hw}, mode={pt_mode!r}, align_corners={align!r})"
             self._bind_out(outs[0], y_m, rhs)
             return 0
 

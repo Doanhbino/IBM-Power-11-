@@ -227,7 +227,8 @@ def build_micro_op_probes() -> list[tuple[str, nn.Module, list[int]]]:
         ("Softmax", OpWrap(lambda s, x: F.softmax(x, dim=-1)), [1, 6, 128, 128]),
         ("MaxPool2d", OpWrap(lambda s, x: F.max_pool2d(x, kernel_size=5, stride=1, padding=2)), [1, 16, 64, 64]),
         ("AvgPool2d", OpWrap(lambda s, x: F.avg_pool2d(x, kernel_size=2, stride=2, padding=0)), [1, 16, 64, 64]),
-        ("Interpolate_Nearest_2x", OpWrap(lambda s, x: F.interpolate(x, size=(64, 64), mode="nearest")), [1, 16, 32, 32]),
+        ("Interpolate_Nearest_2x", OpWrap(lambda s, x: F.interpolate(x, scale_factor=(2.0, 2.0), mode="nearest")), [1, 16, 32, 32]),
+        ("Interpolate_Nearest_Size", OpWrap(lambda s, x: F.interpolate(x, size=(64, 64), mode="nearest")), [1, 16, 32, 32]),
         ("TopK_QuerySelect", OpWrap(lambda s, x: torch.topk(x, k=300, dim=-1).values), [1, 1296]),
         ("GridSample_Bilinear_DeformAttn", OpWrap(lambda s, x: F.grid_sample(x, s.g, mode="bilinear", padding_mode="zeros", align_corners=False),
                                                   {"g": torch.zeros((1, 300, 4, 2), dtype=torch.float16)}), [1, 32, 40, 40]),
@@ -352,6 +353,8 @@ def main() -> None:
                 res["batch"] = b
                 compile_results.append(res)
                 print(f"     Result: {res['status']} ({res.get('compile_wall_seconds', '-')} s)")
+                if res["status"] != "COMPILE_OK" and res.get("python_error"):
+                    print(f"     Error : {res['python_error'][:240]}")
 
         report["models"].append({
             "slug": slug,
