@@ -1,0 +1,87 @@
+{
+  "slug": "plate_ocr_v5_core",
+  "class_name": "OnnxGraphModule",
+  "group": "Plate OCR (Attention OCR) full, input = normalized NCHW 200x200",
+  "source_onnx": "plate_reg_v5.onnx",
+  "note": "ONNX cut ['AttentionOcr_v1/conv_tower_fn/INCE/InceptionV3/Conv2d_1a_3x3/Conv2D__76:0'] -> ['classes:0', 'scores:0', 'softmax_tensor:0'], replayed by onnx_torch.py",
+  "inputs": [
+    {
+      "name": "AttentionOcr_v1/conv_tower_fn/INCE/InceptionV3/Conv2d_1a_3x3/Conv2D__76:0",
+      "arg": "x0",
+      "shape": [
+        1,
+        3,
+        200,
+        200
+      ],
+      "dtype": "float16"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "classes:0",
+      "var": "classes:0",
+      "shape": [
+        1,
+        13
+      ],
+      "dtype": "6"
+    },
+    {
+      "name": "scores:0",
+      "var": "scores:0",
+      "shape": [
+        1,
+        13
+      ],
+      "dtype": "1"
+    },
+    {
+      "name": "softmax_tensor:0",
+      "var": "softmax_tensor:0",
+      "shape": [
+        1,
+        13,
+        33
+      ],
+      "dtype": "1"
+    }
+  ],
+  "emitted_layer_count": 507,
+  "total_gflops_b1": 0.0,
+  "weight_fp16_mb": 3.22,
+  "fits_spyre_64mb_l3_scratchpad": true,
+  "emitted_op_histogram": {
+    "Mul": 62,
+    "Gemm": 62,
+    "Concat": 53,
+    "Add": 37,
+    "Tanh": 37,
+    "Sigmoid": 36,
+    "Conv": 27,
+    "Relu": 26,
+    "Reshape": 26,
+    "ReduceSum": 26,
+    "Transpose": 15,
+    "Softmax": 14,
+    "Unsqueeze": 13,
+    "ArgMax": 13,
+    "Min": 13,
+    "Max": 13,
+    "OneHot": 12,
+    "Split": 12,
+    "AveragePool": 3,
+    "MaxPool": 2,
+    "GlobalMaxPool": 1,
+    "Squeeze": 1,
+    "MatMul": 1,
+    "Cast": 1,
+    "Gather": 1
+  },
+  "meta_verification": {
+    "meta_verified": true,
+    "supported_static_batches_in_b1_graph": [
+      1
+    ]
+  }
+}
