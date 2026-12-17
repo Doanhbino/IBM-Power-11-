@@ -288,6 +288,24 @@ def build_attention_probes() -> dict[str, tuple[nn.Module, list[int]]]:
         ("R3_AttnBlock_MulSum_NoMatmul_64", Wrap(mulsum_block, proj), [6, 64, 64]),
         ("R3_AttnBlock_MulSum_NoMatmul_C2PSA", Wrap(mulsum_block, proj), [2, 400, 64]),
     ]
+    # --- round 4: yolo11m C3k2 fails at torch.split(x,[64,64],dim=1) + add. Find a channel-split that compiles. ---
+    def w4(o: int, i: int) -> torch.Tensor:
+        return torch.full((o, i, 1, 1), 0.01, dtype=torch.float16)
+
+    S = [1, 128, 160, 160]
+    probes += [
+        ("R4_Split_Add_Repro", Wrap(lambda s, x: (lambda p: p[0] + p[1])(torch.split(x, [64, 64], dim=1))), S),
+        ("R4_Slice_Add", Wrap(lambda s, x: x[:, :64] + x[:, 64:]), S),
+        ("R4_Narrow_Add", Wrap(lambda s, x: x.narrow(1, 0, 64) + x.narrow(1, 64, 64)), S),
+        ("R4_Chunk_Add", Wrap(lambda s, x: (lambda p: p[0] + p[1])(torch.chunk(x, 2, dim=1))), S),
+        ("R4_Slice_Contiguous_Add", Wrap(lambda s, x: x[:, :64].contiguous() + x[:, 64:].contiguous()), S),
+        ("R4_Conv1x1_Select_Add", Wrap(lambda s, x: F.conv2d(x, s.wa) + F.conv2d(x, s.wb),
+                                       {"wa": w4(64, 128), "wb": w4(64, 128)}), S),
+        ("R4_Slice_Then_Conv", Wrap(lambda s, x: F.conv2d(x[:, 64:], s.wc), {"wc": w4(64, 64)}), S),
+        ("R4_Cat3_Of_Slices", Wrap(lambda s, x: torch.cat([x[:, :64], x[:, 64:], x[:, 64:] * 2.0], dim=1)), S),
+        ("R4_Cat2_Of_Convs", Wrap(lambda s, x: torch.cat([F.conv2d(x, s.wa), F.conv2d(x, s.wb)], dim=1),
+                                  {"wa": w4(64, 128), "wb": w4(64, 128)}), S),
+    ]
     return {name: (mod, shape) for name, mod, shape in probes}
 
 
