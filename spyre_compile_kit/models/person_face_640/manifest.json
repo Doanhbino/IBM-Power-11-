@@ -1,0 +1,4989 @@
+{
+  "slug": "person_face_640",
+  "class_name": "SpyrePersonFace640",
+  "group": "Person + Face Joint Detection",
+  "source_onnx": "person/person_face_640.onnx",
+  "note": "Full 188-node static joint detector (9 SCRFD face heads + 3 YOLOv8 person heads); 0 dynamic NMS ops.",
+  "inputs": [
+    {
+      "name": "input",
+      "arg": "x",
+      "shape": [
+        1,
+        3,
+        640,
+        640
+      ],
+      "dtype": "float16"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "441",
+      "var": "v_441",
+      "shape": [
+        1,
+        2,
+        80,
+        80
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "443",
+      "var": "v_443",
+      "shape": [
+        1,
+        8,
+        80,
+        80
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "444",
+      "var": "v_444",
+      "shape": [
+        1,
+        20,
+        80,
+        80
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "464",
+      "var": "v_464",
+      "shape": [
+        1,
+        2,
+        40,
+        40
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "466",
+      "var": "v_466",
+      "shape": [
+        1,
+        8,
+        40,
+        40
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "467",
+      "var": "v_467",
+      "shape": [
+        1,
+        20,
+        40,
+        40
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "487",
+      "var": "v_487",
+      "shape": [
+        1,
+        2,
+        20,
+        20
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "489",
+      "var": "v_489",
+      "shape": [
+        1,
+        8,
+        20,
+        20
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "490",
+      "var": "v_490",
+      "shape": [
+        1,
+        20,
+        20,
+        20
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "person//head/Concat_output_0",
+      "var": "person__head_Concat_output_0",
+      "shape": [
+        1,
+        65,
+        80,
+        80
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "person//head/Concat_1_output_0",
+      "var": "person__head_Concat_1_output_0",
+      "shape": [
+        1,
+        65,
+        40,
+        40
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "person//head/Concat_2_output_0",
+      "var": "person__head_Concat_2_output_0",
+      "shape": [
+        1,
+        65,
+        20,
+        20
+      ],
+      "dtype": "torch.float16"
+    }
+  ],
+  "emitted_layer_count": 166,
+  "fused_batchnorm_count": 0,
+  "total_macs_b1": 14430332800,
+  "total_gflops_b1": 28.8607,
+  "gflops_by_op_b1": {
+    "Conv": 28.8607
+  },
+  "weight_fp16_mb": 8.8,
+  "fits_spyre_64mb_l3_scratchpad": true,
+  "emitted_op_histogram": {
+    "Conv": 76,
+    "Relu": 36,
+    "Add": 17,
+    "Mul": 16,
+    "Sigmoid": 12,
+    "AveragePool": 3,
+    "Concat": 3,
+    "Resize": 2,
+    "MaxPool": 1
+  },
+  "emitted_category_histogram": {
+    "Compute_MAC": 76,
+    "Activation": 48,
+    "Tensor_View_Math": 36,
+    "Spatial_Pool_Interp": 6
+  },
+  "meta_verification": {
+    "meta_verified": true,
+    "supported_static_batches_in_b1_graph": [
+      1,
+      4,
+      8
+    ],
+    "meta_output_shapes_b1": [
+      [
+        1,
+        2,
+        80,
+        80
+      ],
+      [
+        1,
+        8,
+        80,
+        80
+      ],
+      [
+        1,
+        20,
+        80,
+        80
+      ],
+      [
+        1,
+        2,
+        40,
+        40
+      ],
+      [
+        1,
+        8,
+        40,
+        40
+      ],
+      [
+        1,
+        20,
+        40,
+        40
+      ],
+      [
+        1,
+        2,
+        20,
+        20
+      ],
+      [
+        1,
+        8,
+        20,
+        20
+      ],
+      [
+        1,
+        20,
+        20,
+        20
+      ],
+      [
+        1,
+        65,
+        80,
+        80
+      ],
+      [
+        1,
+        65,
+        40,
+        40
+      ],
+      [
+        1,
+        65,
+        20,
+        20
+      ]
+    ],
+    "fx_symbolic_traceable": true,
+    "fx_call_nodes": 166,
+    "fx_op_histogram": {
+      "conv2d": 76,
+      "relu": 36,
+      "add": 17,
+      "mul": 16,
+      "sigmoid": 12,
+      "avg_pool2d": 3,
+      "cat": 3,
+      "interpolate": 2,
+      "max_pool2d": 1
+    },
+    "notes": {}
+  },
+  "layers": [
+    {
+      "index": 0,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "scrfd/post_input_scaled",
+      "input_shapes": [
+        [
+          1,
+          3,
+          640,
+          640
+        ],
+        []
+      ],
+      "output_shapes": [
+        [
+          1,
+          3,
+          640,
+          640
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 1,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "scrfd/input.1",
+      "input_shapes": [
+        [
+          1,
+          3,
+          640,
+          640
+        ],
+        []
+      ],
+      "output_shapes": [
+        [
+          1,
+          3,
+          640,
+          640
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 2,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_0",
+      "input_shapes": [
+        [
+          1,
+          3,
+          640,
+          640
+        ],
+        [
+          28,
+          3,
+          3,
+          3
+        ],
+        [
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          28,
+          320,
+          320
+        ]
+      ],
+      "macs": 77414400
+    },
+    {
+      "index": 3,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_2",
+      "input_shapes": [
+        [
+          1,
+          28,
+          320,
+          320
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          28,
+          320,
+          320
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 4,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_3",
+      "input_shapes": [
+        [
+          1,
+          28,
+          320,
+          320
+        ],
+        [
+          28,
+          28,
+          3,
+          3
+        ],
+        [
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          28,
+          320,
+          320
+        ]
+      ],
+      "macs": 722534400
+    },
+    {
+      "index": 5,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_5",
+      "input_shapes": [
+        [
+          1,
+          28,
+          320,
+          320
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          28,
+          320,
+          320
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 6,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_6",
+      "input_shapes": [
+        [
+          1,
+          28,
+          320,
+          320
+        ],
+        [
+          56,
+          28,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          320,
+          320
+        ]
+      ],
+      "macs": 1445068800
+    },
+    {
+      "index": 7,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_8",
+      "input_shapes": [
+        [
+          1,
+          56,
+          320,
+          320
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          320,
+          320
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 8,
+      "op_type": "MaxPool",
+      "category": "Spatial_Pool_Interp",
+      "name": "MaxPool_9",
+      "input_shapes": [
+        [
+          1,
+          56,
+          320,
+          320
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 9,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_10",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 722534400
+    },
+    {
+      "index": 10,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_12",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 11,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_13",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 722534400
+    },
+    {
+      "index": 12,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_15",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ],
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 13,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_16",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 14,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_17",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 722534400
+    },
+    {
+      "index": 15,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_19",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 16,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_20",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 722534400
+    },
+    {
+      "index": 17,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_22",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ],
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 18,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_23",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 19,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_24",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 722534400
+    },
+    {
+      "index": 20,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_26",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 21,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_27",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 722534400
+    },
+    {
+      "index": 22,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_29",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ],
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 23,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_30",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 24,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_31",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ],
+        [
+          88,
+          56,
+          3,
+          3
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 283852800
+    },
+    {
+      "index": 25,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_33",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 26,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_34",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ],
+        [
+          88,
+          88,
+          3,
+          3
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 446054400
+    },
+    {
+      "index": 27,
+      "op_type": "AveragePool",
+      "category": "Spatial_Pool_Interp",
+      "name": "AveragePool_36",
+      "input_shapes": [
+        [
+          1,
+          56,
+          160,
+          160
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 28,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_37",
+      "input_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ],
+        [
+          88,
+          56,
+          1,
+          1
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 31539200
+    },
+    {
+      "index": 29,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_39",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ],
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 30,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_40",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 31,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_41",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ],
+        [
+          88,
+          88,
+          3,
+          3
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 446054400
+    },
+    {
+      "index": 32,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_43",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 33,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_44",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ],
+        [
+          88,
+          88,
+          3,
+          3
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 446054400
+    },
+    {
+      "index": 34,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_46",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ],
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 35,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_47",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 36,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_48",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ],
+        [
+          88,
+          88,
+          3,
+          3
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 446054400
+    },
+    {
+      "index": 37,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_50",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 38,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_51",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ],
+        [
+          88,
+          88,
+          3,
+          3
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 446054400
+    },
+    {
+      "index": 39,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_53",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ],
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 40,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_54",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 41,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_55",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ],
+        [
+          88,
+          88,
+          3,
+          3
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 446054400
+    },
+    {
+      "index": 42,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_57",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 43,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_58",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ],
+        [
+          88,
+          88,
+          3,
+          3
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 446054400
+    },
+    {
+      "index": 44,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_60",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ],
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 45,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_61",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 46,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_62",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ],
+        [
+          88,
+          88,
+          3,
+          3
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "macs": 111513600
+    },
+    {
+      "index": 47,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_64",
+      "input_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 48,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_65",
+      "input_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ],
+        [
+          88,
+          88,
+          3,
+          3
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "macs": 111513600
+    },
+    {
+      "index": 49,
+      "op_type": "AveragePool",
+      "category": "Spatial_Pool_Interp",
+      "name": "AveragePool_67",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 50,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_68",
+      "input_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ],
+        [
+          88,
+          88,
+          1,
+          1
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "macs": 12390400
+    },
+    {
+      "index": 51,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_70",
+      "input_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ],
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 52,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_71",
+      "input_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 53,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_72",
+      "input_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ],
+        [
+          88,
+          88,
+          3,
+          3
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "macs": 111513600
+    },
+    {
+      "index": 54,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_74",
+      "input_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 55,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_75",
+      "input_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ],
+        [
+          88,
+          88,
+          3,
+          3
+        ],
+        [
+          88
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "macs": 111513600
+    },
+    {
+      "index": 56,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_77",
+      "input_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ],
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 57,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_78",
+      "input_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 58,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_79",
+      "input_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ],
+        [
+          224,
+          88,
+          3,
+          3
+        ],
+        [
+          224
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 70963200
+    },
+    {
+      "index": 59,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_81",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 60,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_82",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ],
+        [
+          224,
+          224,
+          3,
+          3
+        ],
+        [
+          224
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 180633600
+    },
+    {
+      "index": 61,
+      "op_type": "AveragePool",
+      "category": "Spatial_Pool_Interp",
+      "name": "AveragePool_84",
+      "input_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          88,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 62,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_85",
+      "input_shapes": [
+        [
+          1,
+          88,
+          20,
+          20
+        ],
+        [
+          224,
+          88,
+          1,
+          1
+        ],
+        [
+          224
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 7884800
+    },
+    {
+      "index": 63,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_87",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ],
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 64,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_88",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 65,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_89",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ],
+        [
+          224,
+          224,
+          3,
+          3
+        ],
+        [
+          224
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 180633600
+    },
+    {
+      "index": 66,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_91",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 67,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_92",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ],
+        [
+          224,
+          224,
+          3,
+          3
+        ],
+        [
+          224
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 180633600
+    },
+    {
+      "index": 68,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_94",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ],
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 69,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_95",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 70,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_96",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ],
+        [
+          224,
+          224,
+          3,
+          3
+        ],
+        [
+          224
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 180633600
+    },
+    {
+      "index": 71,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_98",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 72,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_99",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ],
+        [
+          224,
+          224,
+          3,
+          3
+        ],
+        [
+          224
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 180633600
+    },
+    {
+      "index": 73,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_101",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ],
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 74,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_102",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 75,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_103",
+      "input_shapes": [
+        [
+          1,
+          88,
+          80,
+          80
+        ],
+        [
+          56,
+          88,
+          1,
+          1
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "macs": 31539200
+    },
+    {
+      "index": 76,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_104",
+      "input_shapes": [
+        [
+          1,
+          88,
+          40,
+          40
+        ],
+        [
+          56,
+          88,
+          1,
+          1
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "macs": 7884800
+    },
+    {
+      "index": 77,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_105",
+      "input_shapes": [
+        [
+          1,
+          224,
+          20,
+          20
+        ],
+        [
+          56,
+          224,
+          1,
+          1
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "macs": 5017600
+    },
+    {
+      "index": 89,
+      "op_type": "Resize",
+      "category": "Spatial_Pool_Interp",
+      "name": "Resize_124",
+      "input_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ],
+        [
+          0
+        ],
+        [
+          0
+        ],
+        [
+          4
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 90,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_125",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ],
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 102,
+      "op_type": "Resize",
+      "category": "Spatial_Pool_Interp",
+      "name": "Resize_144",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ],
+        [
+          0
+        ],
+        [
+          0
+        ],
+        [
+          4
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 103,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_145",
+      "input_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ],
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 104,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_146",
+      "input_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "macs": 180633600
+    },
+    {
+      "index": 105,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_147",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "macs": 45158400
+    },
+    {
+      "index": 106,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_148",
+      "input_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "macs": 11289600
+    },
+    {
+      "index": 107,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_149",
+      "input_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "macs": 45158400
+    },
+    {
+      "index": 108,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_150",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ],
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 109,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_151",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "macs": 11289600
+    },
+    {
+      "index": 110,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "Add_152",
+      "input_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ],
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 111,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_153",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "macs": 45158400
+    },
+    {
+      "index": 112,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_154",
+      "input_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "macs": 11289600
+    },
+    {
+      "index": 113,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_155",
+      "input_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ],
+        [
+          80,
+          56,
+          3,
+          3
+        ],
+        [
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ]
+      ],
+      "macs": 258048000
+    },
+    {
+      "index": 114,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_157",
+      "input_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 115,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_158",
+      "input_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ],
+        [
+          80,
+          80,
+          3,
+          3
+        ],
+        [
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ]
+      ],
+      "macs": 368640000
+    },
+    {
+      "index": 116,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_160",
+      "input_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 117,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_161",
+      "input_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ],
+        [
+          80,
+          80,
+          3,
+          3
+        ],
+        [
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ]
+      ],
+      "macs": 368640000
+    },
+    {
+      "index": 118,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_163",
+      "input_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 119,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_164",
+      "input_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ],
+        [
+          2,
+          80,
+          3,
+          3
+        ],
+        [
+          2
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          2,
+          80,
+          80
+        ]
+      ],
+      "macs": 9216000
+    },
+    {
+      "index": 120,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_165",
+      "input_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ],
+        [
+          8,
+          80,
+          3,
+          3
+        ],
+        [
+          8
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          8,
+          80,
+          80
+        ]
+      ],
+      "macs": 36864000
+    },
+    {
+      "index": 121,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "Mul_166",
+      "input_shapes": [
+        [
+          1,
+          8,
+          80,
+          80
+        ],
+        []
+      ],
+      "output_shapes": [
+        [
+          1,
+          8,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 122,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_167",
+      "input_shapes": [
+        [
+          1,
+          80,
+          80,
+          80
+        ],
+        [
+          20,
+          80,
+          3,
+          3
+        ],
+        [
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          20,
+          80,
+          80
+        ]
+      ],
+      "macs": 92160000
+    },
+    {
+      "index": 123,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_178",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ],
+        [
+          80,
+          56,
+          3,
+          3
+        ],
+        [
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ]
+      ],
+      "macs": 64512000
+    },
+    {
+      "index": 124,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_180",
+      "input_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 125,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_181",
+      "input_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ],
+        [
+          80,
+          80,
+          3,
+          3
+        ],
+        [
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ]
+      ],
+      "macs": 92160000
+    },
+    {
+      "index": 126,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_183",
+      "input_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 127,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_184",
+      "input_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ],
+        [
+          80,
+          80,
+          3,
+          3
+        ],
+        [
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ]
+      ],
+      "macs": 92160000
+    },
+    {
+      "index": 128,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_186",
+      "input_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 129,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_187",
+      "input_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ],
+        [
+          2,
+          80,
+          3,
+          3
+        ],
+        [
+          2
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          2,
+          40,
+          40
+        ]
+      ],
+      "macs": 2304000
+    },
+    {
+      "index": 130,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_188",
+      "input_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ],
+        [
+          8,
+          80,
+          3,
+          3
+        ],
+        [
+          8
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          8,
+          40,
+          40
+        ]
+      ],
+      "macs": 9216000
+    },
+    {
+      "index": 131,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "Mul_189",
+      "input_shapes": [
+        [
+          1,
+          8,
+          40,
+          40
+        ],
+        []
+      ],
+      "output_shapes": [
+        [
+          1,
+          8,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 132,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_190",
+      "input_shapes": [
+        [
+          1,
+          80,
+          40,
+          40
+        ],
+        [
+          20,
+          80,
+          3,
+          3
+        ],
+        [
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          20,
+          40,
+          40
+        ]
+      ],
+      "macs": 23040000
+    },
+    {
+      "index": 133,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_201",
+      "input_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ],
+        [
+          80,
+          56,
+          3,
+          3
+        ],
+        [
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ]
+      ],
+      "macs": 16128000
+    },
+    {
+      "index": 134,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_203",
+      "input_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 135,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_204",
+      "input_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ],
+        [
+          80,
+          80,
+          3,
+          3
+        ],
+        [
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ]
+      ],
+      "macs": 23040000
+    },
+    {
+      "index": 136,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_206",
+      "input_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 137,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_207",
+      "input_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ],
+        [
+          80,
+          80,
+          3,
+          3
+        ],
+        [
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ]
+      ],
+      "macs": 23040000
+    },
+    {
+      "index": 138,
+      "op_type": "Relu",
+      "category": "Activation",
+      "name": "Relu_209",
+      "input_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 139,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_210",
+      "input_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ],
+        [
+          2,
+          80,
+          3,
+          3
+        ],
+        [
+          2
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          2,
+          20,
+          20
+        ]
+      ],
+      "macs": 576000
+    },
+    {
+      "index": 140,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_211",
+      "input_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ],
+        [
+          8,
+          80,
+          3,
+          3
+        ],
+        [
+          8
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          8,
+          20,
+          20
+        ]
+      ],
+      "macs": 2304000
+    },
+    {
+      "index": 141,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "Mul_212",
+      "input_shapes": [
+        [
+          1,
+          8,
+          20,
+          20
+        ],
+        []
+      ],
+      "output_shapes": [
+        [
+          1,
+          8,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 142,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "Conv_213",
+      "input_shapes": [
+        [
+          1,
+          80,
+          20,
+          20
+        ],
+        [
+          20,
+          80,
+          3,
+          3
+        ],
+        [
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          20,
+          20,
+          20
+        ]
+      ],
+      "macs": 5760000
+    },
+    {
+      "index": 143,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/regression.0/regression.0.0/Conv",
+      "input_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ],
+        [
+          64,
+          56,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 206438400
+    },
+    {
+      "index": 144,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "person//head/regression.0/regression.0.2/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 145,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "person//head/regression.0/regression.0.2/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 146,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/regression.0/regression.0.3/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 235929600
+    },
+    {
+      "index": 147,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "person//head/regression.0/regression.0.5/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 148,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "person//head/regression.0/regression.0.5/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 149,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/regression.0/regression.0.6/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          64,
+          64,
+          1,
+          1
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ]
+      ],
+      "macs": 26214400
+    },
+    {
+      "index": 150,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/classification.0/classification.0.0/Conv",
+      "input_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "macs": 180633600
+    },
+    {
+      "index": 151,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "person//head/classification.0/classification.0.2/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 152,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "person//head/classification.0/classification.0.2/Mul",
+      "input_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ],
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 153,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/classification.0/classification.0.3/Conv",
+      "input_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "macs": 180633600
+    },
+    {
+      "index": 154,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "person//head/classification.0/classification.0.5/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 155,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "person//head/classification.0/classification.0.5/Mul",
+      "input_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ],
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 156,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/classification.0/classification.0.6/Conv",
+      "input_shapes": [
+        [
+          1,
+          56,
+          80,
+          80
+        ],
+        [
+          1,
+          56,
+          1,
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          1,
+          80,
+          80
+        ]
+      ],
+      "macs": 358400
+    },
+    {
+      "index": 157,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "person//head/Concat",
+      "input_shapes": [
+        [
+          1,
+          64,
+          80,
+          80
+        ],
+        [
+          1,
+          1,
+          80,
+          80
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          65,
+          80,
+          80
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 158,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/regression.1/regression.1.0/Conv",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ],
+        [
+          64,
+          56,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 51609600
+    },
+    {
+      "index": 159,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "person//head/regression.1/regression.1.2/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 160,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "person//head/regression.1/regression.1.2/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ],
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 161,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/regression.1/regression.1.3/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 58982400
+    },
+    {
+      "index": 162,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "person//head/regression.1/regression.1.5/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 163,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "person//head/regression.1/regression.1.5/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ],
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 164,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/regression.1/regression.1.6/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ],
+        [
+          64,
+          64,
+          1,
+          1
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ]
+      ],
+      "macs": 6553600
+    },
+    {
+      "index": 165,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/classification.1/classification.1.0/Conv",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "macs": 45158400
+    },
+    {
+      "index": 166,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "person//head/classification.1/classification.1.2/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 167,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "person//head/classification.1/classification.1.2/Mul",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ],
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 168,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/classification.1/classification.1.3/Conv",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "macs": 45158400
+    },
+    {
+      "index": 169,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "person//head/classification.1/classification.1.5/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 170,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "person//head/classification.1/classification.1.5/Mul",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ],
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 171,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/classification.1/classification.1.6/Conv",
+      "input_shapes": [
+        [
+          1,
+          56,
+          40,
+          40
+        ],
+        [
+          1,
+          56,
+          1,
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          1,
+          40,
+          40
+        ]
+      ],
+      "macs": 89600
+    },
+    {
+      "index": 172,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "person//head/Concat_1",
+      "input_shapes": [
+        [
+          1,
+          64,
+          40,
+          40
+        ],
+        [
+          1,
+          1,
+          40,
+          40
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          65,
+          40,
+          40
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 173,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/regression.2/regression.2.0/Conv",
+      "input_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ],
+        [
+          64,
+          56,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 12902400
+    },
+    {
+      "index": 174,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "person//head/regression.2/regression.2.2/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 175,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "person//head/regression.2/regression.2.2/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ],
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 176,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/regression.2/regression.2.3/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 14745600
+    },
+    {
+      "index": 177,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "person//head/regression.2/regression.2.5/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 178,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "person//head/regression.2/regression.2.5/Mul",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ],
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 179,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/regression.2/regression.2.6/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ],
+        [
+          64,
+          64,
+          1,
+          1
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ]
+      ],
+      "macs": 1638400
+    },
+    {
+      "index": 180,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/classification.2/classification.2.0/Conv",
+      "input_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "macs": 11289600
+    },
+    {
+      "index": 181,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "person//head/classification.2/classification.2.2/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 182,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "person//head/classification.2/classification.2.2/Mul",
+      "input_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ],
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 183,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/classification.2/classification.2.3/Conv",
+      "input_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ],
+        [
+          56,
+          56,
+          3,
+          3
+        ],
+        [
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "macs": 11289600
+    },
+    {
+      "index": 184,
+      "op_type": "Sigmoid",
+      "category": "Activation",
+      "name": "person//head/classification.2/classification.2.5/Sigmoid",
+      "input_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 185,
+      "op_type": "Mul",
+      "category": "Tensor_View_Math",
+      "name": "person//head/classification.2/classification.2.5/Mul",
+      "input_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ],
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 186,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "person//head/classification.2/classification.2.6/Conv",
+      "input_shapes": [
+        [
+          1,
+          56,
+          20,
+          20
+        ],
+        [
+          1,
+          56,
+          1,
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          1,
+          20,
+          20
+        ]
+      ],
+      "macs": 22400
+    },
+    {
+      "index": 187,
+      "op_type": "Concat",
+      "category": "Tensor_View_Math",
+      "name": "person//head/Concat_2",
+      "input_shapes": [
+        [
+          1,
+          64,
+          20,
+          20
+        ],
+        [
+          1,
+          1,
+          20,
+          20
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          65,
+          20,
+          20
+        ]
+      ],
+      "macs": 0
+    }
+  ]
+}

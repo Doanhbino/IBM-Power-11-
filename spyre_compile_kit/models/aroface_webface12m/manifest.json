@@ -1,0 +1,8028 @@
+{
+  "slug": "aroface_webface12m",
+  "class_name": "SpyreArofaceWebFace12M",
+  "group": "Face Recognition (Aroface)",
+  "source_onnx": "face/aroface_adaface_webface12m.onnx",
+  "note": "Full ResNet100/IR101 ArcFace/AdaFace embedding [B, 512]; 50 BatchNorm layers pre-fused into Conv.",
+  "inputs": [
+    {
+      "name": "input",
+      "arg": "x",
+      "shape": [
+        1,
+        3,
+        112,
+        112
+      ],
+      "dtype": "float16"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "embedding",
+      "var": "embedding",
+      "shape": [
+        1,
+        512
+      ],
+      "dtype": "torch.float16"
+    }
+  ],
+  "emitted_layer_count": 255,
+  "fused_batchnorm_count": 0,
+  "total_macs_b1": 12089606144,
+  "total_gflops_b1": 24.1792,
+  "gflops_by_op_b1": {
+    "Conv": 24.1535,
+    "Gemm": 0.0257
+  },
+  "weight_fp16_mb": 124.23,
+  "fits_spyre_64mb_l3_scratchpad": false,
+  "emitted_op_histogram": {
+    "Conv": 103,
+    "BatchNormalization": 51,
+    "PRelu": 50,
+    "Add": 49,
+    "Flatten": 1,
+    "Gemm": 1
+  },
+  "emitted_category_histogram": {
+    "Compute_MAC": 104,
+    "Normalization": 51,
+    "Activation": 50,
+    "Tensor_View_Math": 50
+  },
+  "meta_verification": {
+    "meta_verified": true,
+    "supported_static_batches_in_b1_graph": [
+      1,
+      4,
+      8,
+      16
+    ],
+    "meta_output_shapes_b1": [
+      [
+        1,
+        512
+      ]
+    ],
+    "fx_symbolic_traceable": true,
+    "fx_call_nodes": 306,
+    "fx_op_histogram": {
+      "conv2d": 103,
+      "add": 100,
+      "mul": 51,
+      "prelu": 50,
+      "flatten": 1,
+      "linear": 1
+    },
+    "notes": {}
+  },
+  "layers": [
+    {
+      "index": 0,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          3,
+          112,
+          112
+        ],
+        [
+          64,
+          3,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          112,
+          112
+        ]
+      ],
+      "macs": 21676032
+    },
+    {
+      "index": 1,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          64,
+          112,
+          112
+        ],
+        [
+          64,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          112,
+          112
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 2,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer1/layer1.0/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          64,
+          112,
+          112
+        ],
+        [
+          64
+        ],
+        [
+          64
+        ],
+        [
+          64
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          112,
+          112
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 3,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer1/layer1.0/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          112,
+          112
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          112,
+          112
+        ]
+      ],
+      "macs": 462422016
+    },
+    {
+      "index": 4,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer1/layer1.0/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          64,
+          112,
+          112
+        ],
+        [
+          64,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          112,
+          112
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 5,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer1/layer1.0/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          112,
+          112
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 6,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer1/layer1.0/downsample/downsample.0/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          112,
+          112
+        ],
+        [
+          64,
+          64,
+          1,
+          1
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 12845056
+    },
+    {
+      "index": 7,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer1/layer1.0/Add",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 8,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer1/layer1.1/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          64
+        ],
+        [
+          64
+        ],
+        [
+          64
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 9,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer1/layer1.1/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 10,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer1/layer1.1/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          64,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 11,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer1/layer1.1/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 12,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer1/layer1.1/Add",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 13,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer1/layer1.2/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          64
+        ],
+        [
+          64
+        ],
+        [
+          64
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 14,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer1/layer1.2/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 15,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer1/layer1.2/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          64,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 16,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer1/layer1.2/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          64,
+          64,
+          3,
+          3
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 17,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer1/layer1.2/Add",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 18,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer2/layer2.0/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          64
+        ],
+        [
+          64
+        ],
+        [
+          64
+        ],
+        [
+          64
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 19,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.0/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          128,
+          64,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          56,
+          56
+        ]
+      ],
+      "macs": 231211008
+    },
+    {
+      "index": 20,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer2/layer2.0/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          128,
+          56,
+          56
+        ],
+        [
+          128,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          56,
+          56
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 21,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.0/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          56,
+          56
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 22,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.0/downsample/downsample.0/Conv",
+      "input_shapes": [
+        [
+          1,
+          64,
+          56,
+          56
+        ],
+        [
+          128,
+          64,
+          1,
+          1
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 6422528
+    },
+    {
+      "index": 23,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer2/layer2.0/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 24,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer2/layer2.1/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 25,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.1/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 26,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer2/layer2.1/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 27,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.1/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 28,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer2/layer2.1/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 29,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer2/layer2.2/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 30,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.2/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 31,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer2/layer2.2/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 32,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.2/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 33,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer2/layer2.2/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 34,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer2/layer2.3/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 35,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.3/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 36,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer2/layer2.3/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 37,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.3/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 38,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer2/layer2.3/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 39,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer2/layer2.4/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 40,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.4/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 41,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer2/layer2.4/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 42,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.4/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 43,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer2/layer2.4/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 44,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer2/layer2.5/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 45,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.5/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 46,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer2/layer2.5/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 47,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.5/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 48,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer2/layer2.5/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 49,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer2/layer2.6/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 50,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.6/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 51,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer2/layer2.6/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 52,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.6/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 53,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer2/layer2.6/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 54,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer2/layer2.7/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 55,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.7/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 56,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer2/layer2.7/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 57,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.7/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 58,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer2/layer2.7/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 59,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer2/layer2.8/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 60,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.8/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 61,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer2/layer2.8/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 62,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.8/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 63,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer2/layer2.8/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 64,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer2/layer2.9/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 65,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.9/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 66,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer2/layer2.9/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 67,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.9/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 68,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer2/layer2.9/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 69,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer2/layer2.10/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 70,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.10/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 71,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer2/layer2.10/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 72,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.10/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 73,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer2/layer2.10/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 74,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer2/layer2.11/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 75,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.11/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 76,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer2/layer2.11/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 77,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.11/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 78,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer2/layer2.11/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 79,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer2/layer2.12/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 80,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.12/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 81,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer2/layer2.12/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 82,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer2/layer2.12/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128,
+          128,
+          3,
+          3
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 83,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer2/layer2.12/Add",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 84,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.0/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ],
+        [
+          128
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 85,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.0/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          256,
+          128,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          28,
+          28
+        ]
+      ],
+      "macs": 231211008
+    },
+    {
+      "index": 86,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.0/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          28,
+          28
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          28,
+          28
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 87,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.0/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          28,
+          28
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 88,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.0/downsample/downsample.0/Conv",
+      "input_shapes": [
+        [
+          1,
+          128,
+          28,
+          28
+        ],
+        [
+          256,
+          128,
+          1,
+          1
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 6422528
+    },
+    {
+      "index": 89,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.0/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 90,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.1/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 91,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.1/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 92,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.1/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 93,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.1/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 94,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.1/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 95,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.2/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 96,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.2/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 97,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.2/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 98,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.2/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 99,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.2/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 100,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.3/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 101,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.3/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 102,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.3/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 103,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.3/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 104,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.3/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 105,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.4/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 106,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.4/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 107,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.4/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 108,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.4/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 109,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.4/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 110,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.5/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 111,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.5/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 112,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.5/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 113,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.5/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 114,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.5/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 115,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.6/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 116,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.6/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 117,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.6/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 118,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.6/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 119,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.6/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 120,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.7/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 121,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.7/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 122,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.7/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 123,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.7/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 124,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.7/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 125,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.8/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 126,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.8/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 127,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.8/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 128,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.8/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 129,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.8/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 130,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.9/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 131,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.9/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 132,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.9/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 133,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.9/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 134,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.9/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 135,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.10/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 136,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.10/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 137,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.10/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 138,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.10/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 139,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.10/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 140,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.11/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 141,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.11/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 142,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.11/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 143,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.11/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 144,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.11/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 145,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.12/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 146,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.12/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 147,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.12/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 148,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.12/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 149,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.12/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 150,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.13/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 151,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.13/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 152,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.13/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 153,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.13/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 154,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.13/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 155,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.14/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 156,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.14/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 157,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.14/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 158,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.14/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 159,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.14/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 160,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.15/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 161,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.15/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 162,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.15/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 163,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.15/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 164,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.15/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 165,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.16/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 166,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.16/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 167,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.16/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 168,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.16/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 169,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.16/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 170,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.17/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 171,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.17/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 172,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.17/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 173,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.17/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 174,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.17/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 175,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.18/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 176,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.18/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 177,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.18/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 178,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.18/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 179,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.18/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 180,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.19/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 181,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.19/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 182,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.19/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 183,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.19/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 184,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.19/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 185,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.20/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 186,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.20/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 187,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.20/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 188,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.20/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 189,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.20/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 190,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.21/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 191,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.21/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 192,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.21/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 193,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.21/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 194,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.21/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 195,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.22/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 196,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.22/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 197,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.22/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 198,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.22/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 199,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.22/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 200,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.23/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 201,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.23/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 202,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.23/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 203,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.23/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 204,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.23/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 205,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.24/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 206,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.24/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 207,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.24/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 208,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.24/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 209,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.24/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 210,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.25/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 211,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.25/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 212,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.25/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 213,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.25/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 214,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.25/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 215,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.26/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 216,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.26/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 217,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.26/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 218,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.26/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 219,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.26/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 220,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.27/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 221,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.27/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 222,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.27/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 223,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.27/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 224,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.27/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 225,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.28/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 226,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.28/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 227,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.28/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 228,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.28/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 229,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.28/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 230,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer3/layer3.29/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 231,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.29/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 232,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer3/layer3.29/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 233,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer3/layer3.29/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256,
+          256,
+          3,
+          3
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 234,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer3/layer3.29/Add",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 235,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer4/layer4.0/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ],
+        [
+          256
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 236,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer4/layer4.0/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          512,
+          256,
+          3,
+          3
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          14,
+          14
+        ]
+      ],
+      "macs": 231211008
+    },
+    {
+      "index": 237,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer4/layer4.0/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          512,
+          14,
+          14
+        ],
+        [
+          512,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          14,
+          14
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 238,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer4/layer4.0/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          14,
+          14
+        ],
+        [
+          512,
+          512,
+          3,
+          3
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 239,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer4/layer4.0/downsample/downsample.0/Conv",
+      "input_shapes": [
+        [
+          1,
+          256,
+          14,
+          14
+        ],
+        [
+          512,
+          256,
+          1,
+          1
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 6422528
+    },
+    {
+      "index": 240,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer4/layer4.0/Add",
+      "input_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ],
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 241,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer4/layer4.1/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ],
+        [
+          512
+        ],
+        [
+          512
+        ],
+        [
+          512
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 242,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer4/layer4.1/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ],
+        [
+          512,
+          512,
+          3,
+          3
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 243,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer4/layer4.1/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ],
+        [
+          512,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 244,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer4/layer4.1/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ],
+        [
+          512,
+          512,
+          3,
+          3
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 245,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer4/layer4.1/Add",
+      "input_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ],
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 246,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/layer4/layer4.2/bn1/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ],
+        [
+          512
+        ],
+        [
+          512
+        ],
+        [
+          512
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 247,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer4/layer4.2/conv1/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ],
+        [
+          512,
+          512,
+          3,
+          3
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 248,
+      "op_type": "PRelu",
+      "category": "Activation",
+      "name": "/layer4/layer4.2/prelu/PRelu",
+      "input_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ],
+        [
+          512,
+          1,
+          1
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 249,
+      "op_type": "Conv",
+      "category": "Compute_MAC",
+      "name": "/layer4/layer4.2/conv2/Conv",
+      "input_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ],
+        [
+          512,
+          512,
+          3,
+          3
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 115605504
+    },
+    {
+      "index": 250,
+      "op_type": "Add",
+      "category": "Tensor_View_Math",
+      "name": "/layer4/layer4.2/Add",
+      "input_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ],
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 251,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/bn2/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ],
+        [
+          512
+        ],
+        [
+          512
+        ],
+        [
+          512
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 252,
+      "op_type": "Flatten",
+      "category": "Tensor_View_Math",
+      "name": "/Flatten",
+      "input_shapes": [
+        [
+          1,
+          512,
+          7,
+          7
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          25088
+        ]
+      ],
+      "macs": 0
+    },
+    {
+      "index": 253,
+      "op_type": "Gemm",
+      "category": "Compute_MAC",
+      "name": "/fc/Gemm",
+      "input_shapes": [
+        [
+          1,
+          25088
+        ],
+        [
+          512,
+          25088
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512
+        ]
+      ],
+      "macs": 12845056
+    },
+    {
+      "index": 254,
+      "op_type": "BatchNormalization",
+      "category": "Normalization",
+      "name": "/features/BatchNormalization",
+      "input_shapes": [
+        [
+          1,
+          512
+        ],
+        [
+          512
+        ],
+        [
+          512
+        ],
+        [
+          512
+        ],
+        [
+          512
+        ]
+      ],
+      "output_shapes": [
+        [
+          1,
+          512
+        ]
+      ],
+      "macs": 0
+    }
+  ]
+}
