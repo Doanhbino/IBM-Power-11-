@@ -1,0 +1,212 @@
+{
+  "slug": "scrfd_10g_spyre_cut_608",
+  "class_name": "SpyreScrfd10GCut608",
+  "group": "Face Detection (SCRFD-10G + 5 Landmarks)",
+  "source_onnx": "face/scrfd_10g_bnkps_batch_nms.onnx",
+  "note": "Partitioned before embedded postprocess/NonMaxSuppression; outputs 9 static cls/reg/kps Conv heads across strides 8/16/32. Static input 608x608.",
+  "inputs": [
+    {
+      "name": "input",
+      "arg": "x",
+      "shape": [
+        1,
+        3,
+        608,
+        608
+      ],
+      "dtype": "float16"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "441",
+      "var": "v_441",
+      "shape": [
+        1,
+        2,
+        76,
+        76
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "443",
+      "var": "v_443",
+      "shape": [
+        1,
+        8,
+        76,
+        76
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "444",
+      "var": "v_444",
+      "shape": [
+        1,
+        20,
+        76,
+        76
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "464",
+      "var": "v_464",
+      "shape": [
+        1,
+        2,
+        38,
+        38
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "466",
+      "var": "v_466",
+      "shape": [
+        1,
+        8,
+        38,
+        38
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "467",
+      "var": "v_467",
+      "shape": [
+        1,
+        20,
+        38,
+        38
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "487",
+      "var": "v_487",
+      "shape": [
+        1,
+        2,
+        19,
+        19
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "489",
+      "var": "v_489",
+      "shape": [
+        1,
+        8,
+        19,
+        19
+      ],
+      "dtype": "torch.float16"
+    },
+    {
+      "name": "490",
+      "var": "v_490",
+      "shape": [
+        1,
+        20,
+        19,
+        19
+      ],
+      "dtype": "torch.float16"
+    }
+  ],
+  "emitted_layer_count": 121,
+  "fused_batchnorm_count": 0,
+  "total_macs_b1": 12039968032,
+  "total_gflops_b1": 24.0799,
+  "weight_fp16_mb": 8.06,
+  "fits_spyre_64mb_l3_scratchpad": true,
+  "emitted_op_histogram": {
+    "Conv": 58,
+    "Relu": 36,
+    "Add": 17,
+    "Mul": 4,
+    "AveragePool": 3,
+    "Resize": 2,
+    "MaxPool": 1
+  },
+  "meta_verification": {
+    "meta_verified": true,
+    "supported_static_batches_in_b1_graph": [
+      1,
+      4,
+      8
+    ],
+    "meta_output_shapes_b1": [
+      [
+        1,
+        2,
+        76,
+        76
+      ],
+      [
+        1,
+        8,
+        76,
+        76
+      ],
+      [
+        1,
+        20,
+        76,
+        76
+      ],
+      [
+        1,
+        2,
+        38,
+        38
+      ],
+      [
+        1,
+        8,
+        38,
+        38
+      ],
+      [
+        1,
+        20,
+        38,
+        38
+      ],
+      [
+        1,
+        2,
+        19,
+        19
+      ],
+      [
+        1,
+        8,
+        19,
+        19
+      ],
+      [
+        1,
+        20,
+        19,
+        19
+      ]
+    ],
+    "fx_symbolic_traceable": true,
+    "fx_call_nodes": 121,
+    "fx_op_histogram": {
+      "conv2d": 58,
+      "relu": 36,
+      "add": 17,
+      "mul": 4,
+      "avg_pool2d": 3,
+      "interpolate": 2,
+      "max_pool2d": 1
+    },
+    "notes": {}
+  }
+}
