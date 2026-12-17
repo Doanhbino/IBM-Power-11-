@@ -175,6 +175,56 @@ def build_micro_op_probes() -> dict[str, tuple[nn.Module, list[int]]]:
     return {name: (mod, shape) for name, mod, shape in probes}
 
 
+def build_attention_probes() -> dict[str, tuple[nn.Module, list[int]]]:
+    """Attention rewrites for the failing Q@K^T (BMM_3D / MatMul_4D). Each takes one input x and
+    derives Q/K/V from it, so the shapes match the baseline failing probes ([6,128,64] / [1,6,128,64])."""
+
+    class Wrap(nn.Module):
+        def __init__(self, fn, buffers: dict[str, torch.Tensor] | None = None):
+            super().__init__()
+            self._fn = fn
+            for k, v in (buffers or {}).items():
+                self.register_buffer(k, v)
+
+        def forward(self, x):
+            return self._fn(self, x)
+
+    def w(o: int, i: int) -> torch.Tensor:
+        return torch.full((o, i), 0.01, dtype=torch.float16)
+
+    D = 64
+    scale = D ** -0.5
+    proj = {"wq": w(D, D), "wk": w(D, D), "wv": w(D, D)}
+
+    def qkv(s, x):
+        return F.linear(x, s.wq), F.linear(x, s.wk), F.linear(x, s.wv)
+
+    def manual_attn(s, x):
+        q, k, v = qkv(s, x)
+        return torch.bmm(F.softmax(torch.bmm(q, k.transpose(1, 2)) * scale, dim=-1), v)
+
+    probes = [
+        # --- single-op variants of Q @ K^T (compare against failing BMM_3D_Attention) ---
+        ("Attn_SDPA_3D", Wrap(lambda s, x: F.scaled_dot_product_attention(x, x, x)), [6, 128, 64]),
+        ("Attn_SDPA_4D", Wrap(lambda s, x: F.scaled_dot_product_attention(x, x, x)), [1, 6, 128, 64]),
+        ("Attn_BMM_KtContiguous", Wrap(lambda s, x: torch.bmm(x, x.permute(0, 2, 1).contiguous())), [6, 128, 64]),
+        ("Attn_BMM_TransposeMethod", Wrap(lambda s, x: torch.bmm(x, x.transpose(1, 2))), [6, 128, 64]),
+        ("Attn_BMM_ReshapeNoPermute", Wrap(lambda s, x: torch.bmm(x, x.reshape(6, 64, 128))), [6, 128, 64]),
+        ("Attn_BMM_DistinctQK", Wrap(lambda s, x: torch.bmm(F.linear(x, s.wq), F.linear(x, s.wk).transpose(1, 2)),
+                                     {"wq": w(D, D), "wk": w(D, D)}), [6, 128, 64]),
+        ("Attn_Einsum_QK", Wrap(lambda s, x: torch.einsum("bqd,bkd->bqk", x, x)), [6, 128, 64]),
+        ("Attn_PerHead_2D", Wrap(lambda s, x: torch.stack([x[i] @ x[i].t().contiguous() for i in range(6)], dim=0)), [6, 128, 64]),
+        ("Attn_MulSum_NoMatmul", Wrap(lambda s, x: (x.unsqueeze(2) * x.unsqueeze(1)).sum(dim=-1)), [6, 32, 64]),
+        # --- full attention blocks (QKV projections + softmax + @V) ---
+        ("AttnBlock_Manual_3D", Wrap(manual_attn, proj), [6, 128, 64]),
+        ("AttnBlock_SDPA_3D", Wrap(lambda s, x: F.scaled_dot_product_attention(*qkv(s, x)), proj), [6, 128, 64]),
+        ("AttnBlock_SDPA_4D", Wrap(lambda s, x: F.scaled_dot_product_attention(*qkv(s, x)), proj), [1, 6, 128, 64]),
+        # --- second matmul (softmax(QK) @ V) alone: attn weights as activation x activation ---
+        ("Attn_AV_BMM", Wrap(lambda s, x: torch.bmm(F.softmax(torch.bmm(x, x.transpose(1, 2)), dim=-1), x)), [6, 128, 64]),
+    ]
+    return {name: (mod, shape) for name, mod, shape in probes}
+
+
 def _worker_compile_in_process(model: nn.Module, input_shape: list[int], backend_name: str, result_file: Path) -> int:
     """Executed inside isolated child process so C++ SIGABRT/SIGSEGV cannot kill the parent sweep."""
     torch._dynamo.reset()
@@ -382,6 +432,8 @@ def main() -> None:
     ap.add_argument("--models", nargs="*", help="Subset of model slugs to process (default: all)")
     ap.add_argument("--batch-sizes", nargs="+", type=int, default=[1], help="Static batch sizes to compile")
     ap.add_argument("--probe-ops", action="store_true", help="Also compile 17 isolated Vision micro-operators")
+    ap.add_argument("--probe-attention", action="store_true",
+                    help="Compile attention rewrite variants (SDPA/einsum/per-head/...) and exit unless --models is given")
     ap.add_argument("--output-dir", default="compile_probe_results", help="Directory to write JSON + Markdown report")
     # Internal worker flags for process-isolated compilation
     ap.add_argument("--worker-model", help=argparse.SUPPRESS)
@@ -406,7 +458,7 @@ def main() -> None:
             mod, _ = load_kit_module(models_root / args.worker_model, device="cpu", load_weights=True)
             raise SystemExit(_worker_compile_in_process(mod, shape, args.backend, res_path))
         if args.worker_micro_op:
-            probes = build_micro_op_probes()
+            probes = {**build_micro_op_probes(), **build_attention_probes()}
             mod, _ = probes[args.worker_micro_op]
             mod.eval()
             raise SystemExit(_worker_compile_in_process(mod, shape, args.backend, res_path))
@@ -443,6 +495,22 @@ def main() -> None:
                 diag_preview = f" -> {dlist[0] if dlist else res.get('python_error', '')}"
             print(f"  {op_name:32s}: {res['status']:16s} ({res.get('compile_wall_seconds', '-')} s){diag_preview[:120]}")
         print("")
+
+    if args.probe_attention and args.mode == "sendnn-compile":
+        aprobes = build_attention_probes()
+        print(f"[attn] Compiling {len(aprobes)} attention variants on backend={args.backend!r} (subprocess-isolated)...")
+        for op_name, (_, shape) in aprobes.items():
+            res = run_isolated_compile(kit_dir, args.backend, shape, micro_op_name=op_name)
+            res["op_name"] = op_name
+            report["micro_op_matrix"].append(res)
+            diag_preview = ""
+            if res["status"] != "COMPILE_OK":
+                dlist = res.get("spyre_ffdc_diagnostics") or []
+                diag_preview = f" -> {dlist[0] if dlist else res.get('python_error', '')}"
+            print(f"  {op_name:32s}: {res['status']:16s} ({res.get('compile_wall_seconds', '-')} s){diag_preview[:120]}")
+        print("")
+        if not args.models:
+            selected_slugs = set()
 
     print(f"[2/2] Auditing & compiling target Vision models (mode={args.mode})...")
     for item in index_data["models"]:
