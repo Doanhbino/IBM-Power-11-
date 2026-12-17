@@ -250,6 +250,44 @@ def build_attention_probes() -> dict[str, tuple[nn.Module, list[int]]]:
         ("R2_AttnBlock_Einsum_C2PSA", Wrap(einsum_attn, proj), [2, 400, 64]),
         ("R2_AttnBlock_PerHead", Wrap(perhead_attn, proj), [6, 128, 64]),
     ]
+    # --- round 3: Q@K^T via einsum compiles, softmax@V does not. Isolate the second matmul. ---
+    # Input x is [6,128,128] playing the role of attention weights A; V = x[..., :64].
+    def av_ein(s, x):
+        return torch.einsum("bqk,bkd->bqd", x, x[..., :64])
+
+    def av_bmm(s, x):
+        return torch.bmm(x, x[..., :64])
+
+    def av_mulsum(s, x):
+        return (x.unsqueeze(-1) * x[..., :64].unsqueeze(1)).sum(dim=2)
+
+    def av_perhead(s, x):
+        return torch.stack([x[i] @ x[i][:, :64] for i in range(x.shape[0])], dim=0)
+
+    def av_vt(s, x):
+        # (V^T @ A^T)^T : second operand transposed instead of the first
+        return torch.einsum("bkd,bqk->bqd", x[..., :64], x)
+
+    def qk_softmax(s, x):
+        return F.softmax(torch.einsum("bqd,bkd->bqk", x, x) * scale, dim=-1)
+
+    def mulsum_block(s, x):
+        q, k, v = qkv(s, x)
+        a = F.softmax((q.unsqueeze(2) * k.unsqueeze(1)).sum(dim=-1) * scale, dim=-1)
+        return (a.unsqueeze(-1) * v.unsqueeze(1)).sum(dim=2)
+
+    probes += [
+        ("R3_AV_Einsum_Direct", Wrap(av_ein), [6, 128, 128]),
+        ("R3_AV_BMM_Direct", Wrap(av_bmm), [6, 128, 128]),
+        ("R3_AV_MulSum", Wrap(av_mulsum), [6, 128, 128]),
+        ("R3_AV_PerHead_2D", Wrap(av_perhead), [6, 128, 128]),
+        ("R3_AV_Einsum_VT", Wrap(av_vt), [6, 128, 128]),
+        ("R3_AV_Einsum_WeightConst_Control", Wrap(lambda s, x: torch.einsum("bqk,kd->bqd", x, s.wv2), {"wv2": w(128, 64)}), [6, 128, 128]),
+        ("R3_QK_Einsum_Softmax", Wrap(qk_softmax), [6, 128, 64]),
+        ("R3_Softmax_Then_Linear_Control", Wrap(lambda s, x: F.linear(F.softmax(x, dim=-1), s.wl), {"wl": w(64, 128)}), [6, 128, 128]),
+        ("R3_AttnBlock_MulSum_NoMatmul_64", Wrap(mulsum_block, proj), [6, 64, 64]),
+        ("R3_AttnBlock_MulSum_NoMatmul_C2PSA", Wrap(mulsum_block, proj), [2, 400, 64]),
+    ]
     return {name: (mod, shape) for name, mod, shape in probes}
 
 
@@ -462,6 +500,8 @@ def main() -> None:
     ap.add_argument("--probe-ops", action="store_true", help="Also compile 17 isolated Vision micro-operators")
     ap.add_argument("--probe-attention", action="store_true",
                     help="Compile attention rewrite variants (SDPA/einsum/per-head/..., incl. round-2 realistic blocks) and exit unless --models is given")
+    ap.add_argument("--attn-filter", default=None,
+                    help="With --probe-attention: only run probes whose name contains this text (e.g. R3_)")
     ap.add_argument("--output-dir", default="compile_probe_results", help="Directory to write JSON + Markdown report")
     # Internal worker flags for process-isolated compilation
     ap.add_argument("--worker-model", help=argparse.SUPPRESS)
@@ -526,6 +566,8 @@ def main() -> None:
 
     if args.probe_attention and args.mode == "sendnn-compile":
         aprobes = build_attention_probes()
+        if args.attn_filter:
+            aprobes = {k: v for k, v in aprobes.items() if args.attn_filter in k}
         print(f"[attn] Compiling {len(aprobes)} attention variants on backend={args.backend!r} (subprocess-isolated)...")
         for op_name, (_, shape) in aprobes.items():
             res = run_isolated_compile(kit_dir, args.backend, shape, micro_op_name=op_name)
