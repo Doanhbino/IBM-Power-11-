@@ -100,8 +100,22 @@ def _avgpool(a, at, out, cd):
     sym = _sym_pad(pads)
     if sym is None:
         raise NotImplementedError("asymmetric AveragePool padding")
-    return F.avg_pool2d(x, tuple(at["kernel_shape"]), tuple(at.get("strides", [1, 1])), sym,
-                        ceil_mode=bool(at.get("ceil_mode", 0)), count_include_pad=bool(at.get("count_include_pad", 0)))
+    k = tuple(at["kernel_shape"])
+    st = tuple(at.get("strides", [1, 1]))
+    cip = bool(at.get("count_include_pad", 0))
+    if sym != (0, 0) and not at.get("ceil_mode", 0) and x.dim() == 4:
+        # F.avg_pool2d with padding returns zeros on Spyre (measured, plate_ocr_v5_enc): express it as a
+        # constant-kernel Conv (the same sum-of-window, divided by the window size or by the valid-element count).
+        n, c, h, w = x.shape
+        ker = torch.full((1, 1) + k, 1.0, dtype=x.dtype, device=x.device)
+        ssum = F.conv2d(x.reshape(n * c, 1, h, w), ker, None, st, sym)
+        ssum = ssum.reshape(n, c, ssum.shape[2], ssum.shape[3])
+        if cip:
+            return ssum * (1.0 / (k[0] * k[1]))
+        ones = torch.ones((1, 1, h, w), dtype=x.dtype, device=x.device)
+        cnt = F.conv2d(ones, ker, None, st, sym)
+        return ssum * (1.0 / cnt)
+    return F.avg_pool2d(x, k, st, sym, ceil_mode=bool(at.get("ceil_mode", 0)), count_include_pad=cip)
 
 
 def _gemm(a, at, out, cd):
