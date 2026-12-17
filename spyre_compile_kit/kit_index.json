@@ -2595,6 +2595,814 @@
           "8": "shape '[1, 4, 128, 400]' is invalid for input of size 1638400"
         }
       }
+    },
+    {
+      "slug": "yolo11m_cutL2_S1_cv1_1x1_silu",
+      "class_name": "SpyreYolo11mTraffic",
+      "group": "Traffic Detection (YOLO11m 4-cls)",
+      "source_onnx": "traffic/yolo11m_traffic.onnx",
+      "note": "yolo11m layer-2 (first C3k2) bisect, cut at _model_2_cv1_act_Mul_output_0",
+      "inputs": [
+        {
+          "name": "images",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output0",
+          "var": "output0",
+          "shape": [
+            1,
+            8,
+            8400
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 403,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 33888793600,
+      "total_gflops_b1": 67.7776,
+      "gflops_by_op_b1": {
+        "Conv": 67.6547,
+        "MatMul": 0.1229
+      },
+      "weight_fp16_mb": 38.29,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 113,
+        "Mul": 103,
+        "Sigmoid": 102,
+        "Concat": 26,
+        "Add": 21,
+        "Reshape": 11,
+        "Split": 10,
+        "MaxPool": 3,
+        "Transpose": 3,
+        "MatMul": 2,
+        "Resize": 2,
+        "Slice": 2,
+        "Softmax": 2,
+        "Sub": 2,
+        "Div": 1
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 179,
+        "Compute_MAC": 115,
+        "Activation": 104,
+        "Spatial_Pool_Interp": 5
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            8,
+            8400
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 430,
+        "fx_op_histogram": {
+          "conv2d": 113,
+          "mul": 103,
+          "sigmoid": 102,
+          "cat": 26,
+          "getitem": 23,
+          "add": 21,
+          "reshape": 17,
+          "split": 10,
+          "max_pool2d": 3,
+          "permute": 3,
+          "bmm": 2,
+          "interpolate": 2,
+          "softmax": 2,
+          "sub": 2,
+          "truediv": 1
+        },
+        "notes": {
+          "4": "shape '[1, 4, 128, 400]' is invalid for input of size 819200",
+          "8": "shape '[1, 4, 128, 400]' is invalid for input of size 1638400"
+        }
+      }
+    },
+    {
+      "slug": "yolo11m_cutL2_S2_split_add",
+      "class_name": "SpyreYolo11mTraffic",
+      "group": "Traffic Detection (YOLO11m 4-cls)",
+      "source_onnx": "traffic/yolo11m_traffic.onnx",
+      "note": "yolo11m layer-2 (first C3k2) bisect, cut at _model_2_Split_output_1",
+      "inputs": [
+        {
+          "name": "images",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output0",
+          "var": "output0",
+          "shape": [
+            1,
+            8,
+            8400
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 403,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 33888793600,
+      "total_gflops_b1": 67.7776,
+      "gflops_by_op_b1": {
+        "Conv": 67.6547,
+        "MatMul": 0.1229
+      },
+      "weight_fp16_mb": 38.29,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 113,
+        "Mul": 103,
+        "Sigmoid": 102,
+        "Concat": 26,
+        "Add": 21,
+        "Reshape": 11,
+        "Split": 10,
+        "MaxPool": 3,
+        "Transpose": 3,
+        "MatMul": 2,
+        "Resize": 2,
+        "Slice": 2,
+        "Softmax": 2,
+        "Sub": 2,
+        "Div": 1
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 179,
+        "Compute_MAC": 115,
+        "Activation": 104,
+        "Spatial_Pool_Interp": 5
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            8,
+            8400
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 430,
+        "fx_op_histogram": {
+          "conv2d": 113,
+          "mul": 103,
+          "sigmoid": 102,
+          "cat": 26,
+          "getitem": 23,
+          "add": 21,
+          "reshape": 17,
+          "split": 10,
+          "max_pool2d": 3,
+          "permute": 3,
+          "bmm": 2,
+          "interpolate": 2,
+          "softmax": 2,
+          "sub": 2,
+          "truediv": 1
+        },
+        "notes": {
+          "4": "shape '[1, 4, 128, 400]' is invalid for input of size 819200",
+          "8": "shape '[1, 4, 128, 400]' is invalid for input of size 1638400"
+        }
+      }
+    },
+    {
+      "slug": "yolo11m_cutL2_S3_conv_on_split",
+      "class_name": "SpyreYolo11mTraffic",
+      "group": "Traffic Detection (YOLO11m 4-cls)",
+      "source_onnx": "traffic/yolo11m_traffic.onnx",
+      "note": "yolo11m layer-2 (first C3k2) bisect, cut at _model_2_m_0_cv1_act_Mul_output_0",
+      "inputs": [
+        {
+          "name": "images",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output0",
+          "var": "output0",
+          "shape": [
+            1,
+            8,
+            8400
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 403,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 33888793600,
+      "total_gflops_b1": 67.7776,
+      "gflops_by_op_b1": {
+        "Conv": 67.6547,
+        "MatMul": 0.1229
+      },
+      "weight_fp16_mb": 38.29,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 113,
+        "Mul": 103,
+        "Sigmoid": 102,
+        "Concat": 26,
+        "Add": 21,
+        "Reshape": 11,
+        "Split": 10,
+        "MaxPool": 3,
+        "Transpose": 3,
+        "MatMul": 2,
+        "Resize": 2,
+        "Slice": 2,
+        "Softmax": 2,
+        "Sub": 2,
+        "Div": 1
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 179,
+        "Compute_MAC": 115,
+        "Activation": 104,
+        "Spatial_Pool_Interp": 5
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            8,
+            8400
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 430,
+        "fx_op_histogram": {
+          "conv2d": 113,
+          "mul": 103,
+          "sigmoid": 102,
+          "cat": 26,
+          "getitem": 23,
+          "add": 21,
+          "reshape": 17,
+          "split": 10,
+          "max_pool2d": 3,
+          "permute": 3,
+          "bmm": 2,
+          "interpolate": 2,
+          "softmax": 2,
+          "sub": 2,
+          "truediv": 1
+        },
+        "notes": {
+          "4": "shape '[1, 4, 128, 400]' is invalid for input of size 819200",
+          "8": "shape '[1, 4, 128, 400]' is invalid for input of size 1638400"
+        }
+      }
+    },
+    {
+      "slug": "yolo11m_cutL2_S4_bottleneck0_add",
+      "class_name": "SpyreYolo11mTraffic",
+      "group": "Traffic Detection (YOLO11m 4-cls)",
+      "source_onnx": "traffic/yolo11m_traffic.onnx",
+      "note": "yolo11m layer-2 (first C3k2) bisect, cut at _model_2_m_0_m_m_0_Add_output_0",
+      "inputs": [
+        {
+          "name": "images",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output0",
+          "var": "output0",
+          "shape": [
+            1,
+            8,
+            8400
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 403,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 33888793600,
+      "total_gflops_b1": 67.7776,
+      "gflops_by_op_b1": {
+        "Conv": 67.6547,
+        "MatMul": 0.1229
+      },
+      "weight_fp16_mb": 38.29,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 113,
+        "Mul": 103,
+        "Sigmoid": 102,
+        "Concat": 26,
+        "Add": 21,
+        "Reshape": 11,
+        "Split": 10,
+        "MaxPool": 3,
+        "Transpose": 3,
+        "MatMul": 2,
+        "Resize": 2,
+        "Slice": 2,
+        "Softmax": 2,
+        "Sub": 2,
+        "Div": 1
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 179,
+        "Compute_MAC": 115,
+        "Activation": 104,
+        "Spatial_Pool_Interp": 5
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            8,
+            8400
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 430,
+        "fx_op_histogram": {
+          "conv2d": 113,
+          "mul": 103,
+          "sigmoid": 102,
+          "cat": 26,
+          "getitem": 23,
+          "add": 21,
+          "reshape": 17,
+          "split": 10,
+          "max_pool2d": 3,
+          "permute": 3,
+          "bmm": 2,
+          "interpolate": 2,
+          "softmax": 2,
+          "sub": 2,
+          "truediv": 1
+        },
+        "notes": {
+          "4": "shape '[1, 4, 128, 400]' is invalid for input of size 819200",
+          "8": "shape '[1, 4, 128, 400]' is invalid for input of size 1638400"
+        }
+      }
+    },
+    {
+      "slug": "yolo11m_cutL2_S5_bottleneck1_add",
+      "class_name": "SpyreYolo11mTraffic",
+      "group": "Traffic Detection (YOLO11m 4-cls)",
+      "source_onnx": "traffic/yolo11m_traffic.onnx",
+      "note": "yolo11m layer-2 (first C3k2) bisect, cut at _model_2_m_0_m_m_1_Add_output_0",
+      "inputs": [
+        {
+          "name": "images",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output0",
+          "var": "output0",
+          "shape": [
+            1,
+            8,
+            8400
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 403,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 33888793600,
+      "total_gflops_b1": 67.7776,
+      "gflops_by_op_b1": {
+        "Conv": 67.6547,
+        "MatMul": 0.1229
+      },
+      "weight_fp16_mb": 38.29,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 113,
+        "Mul": 103,
+        "Sigmoid": 102,
+        "Concat": 26,
+        "Add": 21,
+        "Reshape": 11,
+        "Split": 10,
+        "MaxPool": 3,
+        "Transpose": 3,
+        "MatMul": 2,
+        "Resize": 2,
+        "Slice": 2,
+        "Softmax": 2,
+        "Sub": 2,
+        "Div": 1
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 179,
+        "Compute_MAC": 115,
+        "Activation": 104,
+        "Spatial_Pool_Interp": 5
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            8,
+            8400
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 430,
+        "fx_op_histogram": {
+          "conv2d": 113,
+          "mul": 103,
+          "sigmoid": 102,
+          "cat": 26,
+          "getitem": 23,
+          "add": 21,
+          "reshape": 17,
+          "split": 10,
+          "max_pool2d": 3,
+          "permute": 3,
+          "bmm": 2,
+          "interpolate": 2,
+          "softmax": 2,
+          "sub": 2,
+          "truediv": 1
+        },
+        "notes": {
+          "4": "shape '[1, 4, 128, 400]' is invalid for input of size 819200",
+          "8": "shape '[1, 4, 128, 400]' is invalid for input of size 1638400"
+        }
+      }
+    },
+    {
+      "slug": "yolo11m_cutL2_S6_inner_concat",
+      "class_name": "SpyreYolo11mTraffic",
+      "group": "Traffic Detection (YOLO11m 4-cls)",
+      "source_onnx": "traffic/yolo11m_traffic.onnx",
+      "note": "yolo11m layer-2 (first C3k2) bisect, cut at _model_2_m_0_Concat_output_0",
+      "inputs": [
+        {
+          "name": "images",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output0",
+          "var": "output0",
+          "shape": [
+            1,
+            8,
+            8400
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 403,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 33888793600,
+      "total_gflops_b1": 67.7776,
+      "gflops_by_op_b1": {
+        "Conv": 67.6547,
+        "MatMul": 0.1229
+      },
+      "weight_fp16_mb": 38.29,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 113,
+        "Mul": 103,
+        "Sigmoid": 102,
+        "Concat": 26,
+        "Add": 21,
+        "Reshape": 11,
+        "Split": 10,
+        "MaxPool": 3,
+        "Transpose": 3,
+        "MatMul": 2,
+        "Resize": 2,
+        "Slice": 2,
+        "Softmax": 2,
+        "Sub": 2,
+        "Div": 1
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 179,
+        "Compute_MAC": 115,
+        "Activation": 104,
+        "Spatial_Pool_Interp": 5
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            8,
+            8400
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 430,
+        "fx_op_histogram": {
+          "conv2d": 113,
+          "mul": 103,
+          "sigmoid": 102,
+          "cat": 26,
+          "getitem": 23,
+          "add": 21,
+          "reshape": 17,
+          "split": 10,
+          "max_pool2d": 3,
+          "permute": 3,
+          "bmm": 2,
+          "interpolate": 2,
+          "softmax": 2,
+          "sub": 2,
+          "truediv": 1
+        },
+        "notes": {
+          "4": "shape '[1, 4, 128, 400]' is invalid for input of size 819200",
+          "8": "shape '[1, 4, 128, 400]' is invalid for input of size 1638400"
+        }
+      }
+    },
+    {
+      "slug": "yolo11m_cutL2_S7_inner_cv3",
+      "class_name": "SpyreYolo11mTraffic",
+      "group": "Traffic Detection (YOLO11m 4-cls)",
+      "source_onnx": "traffic/yolo11m_traffic.onnx",
+      "note": "yolo11m layer-2 (first C3k2) bisect, cut at _model_2_m_0_cv3_act_Mul_output_0",
+      "inputs": [
+        {
+          "name": "images",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output0",
+          "var": "output0",
+          "shape": [
+            1,
+            8,
+            8400
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 403,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 33888793600,
+      "total_gflops_b1": 67.7776,
+      "gflops_by_op_b1": {
+        "Conv": 67.6547,
+        "MatMul": 0.1229
+      },
+      "weight_fp16_mb": 38.29,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 113,
+        "Mul": 103,
+        "Sigmoid": 102,
+        "Concat": 26,
+        "Add": 21,
+        "Reshape": 11,
+        "Split": 10,
+        "MaxPool": 3,
+        "Transpose": 3,
+        "MatMul": 2,
+        "Resize": 2,
+        "Slice": 2,
+        "Softmax": 2,
+        "Sub": 2,
+        "Div": 1
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 179,
+        "Compute_MAC": 115,
+        "Activation": 104,
+        "Spatial_Pool_Interp": 5
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            8,
+            8400
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 430,
+        "fx_op_histogram": {
+          "conv2d": 113,
+          "mul": 103,
+          "sigmoid": 102,
+          "cat": 26,
+          "getitem": 23,
+          "add": 21,
+          "reshape": 17,
+          "split": 10,
+          "max_pool2d": 3,
+          "permute": 3,
+          "bmm": 2,
+          "interpolate": 2,
+          "softmax": 2,
+          "sub": 2,
+          "truediv": 1
+        },
+        "notes": {
+          "4": "shape '[1, 4, 128, 400]' is invalid for input of size 819200",
+          "8": "shape '[1, 4, 128, 400]' is invalid for input of size 1638400"
+        }
+      }
+    },
+    {
+      "slug": "yolo11m_cutL2_S8_outer_concat3",
+      "class_name": "SpyreYolo11mTraffic",
+      "group": "Traffic Detection (YOLO11m 4-cls)",
+      "source_onnx": "traffic/yolo11m_traffic.onnx",
+      "note": "yolo11m layer-2 (first C3k2) bisect, cut at _model_2_Concat_output_0",
+      "inputs": [
+        {
+          "name": "images",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "output0",
+          "var": "output0",
+          "shape": [
+            1,
+            8,
+            8400
+          ],
+          "dtype": "torch.float16"
+        }
+      ],
+      "emitted_layer_count": 403,
+      "fused_batchnorm_count": 0,
+      "total_macs_b1": 33888793600,
+      "total_gflops_b1": 67.7776,
+      "gflops_by_op_b1": {
+        "Conv": 67.6547,
+        "MatMul": 0.1229
+      },
+      "weight_fp16_mb": 38.29,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 113,
+        "Mul": 103,
+        "Sigmoid": 102,
+        "Concat": 26,
+        "Add": 21,
+        "Reshape": 11,
+        "Split": 10,
+        "MaxPool": 3,
+        "Transpose": 3,
+        "MatMul": 2,
+        "Resize": 2,
+        "Slice": 2,
+        "Softmax": 2,
+        "Sub": 2,
+        "Div": 1
+      },
+      "emitted_category_histogram": {
+        "Tensor_View_Math": 179,
+        "Compute_MAC": 115,
+        "Activation": 104,
+        "Spatial_Pool_Interp": 5
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ],
+        "meta_output_shapes_b1": [
+          [
+            1,
+            8,
+            8400
+          ]
+        ],
+        "fx_symbolic_traceable": true,
+        "fx_call_nodes": 430,
+        "fx_op_histogram": {
+          "conv2d": 113,
+          "mul": 103,
+          "sigmoid": 102,
+          "cat": 26,
+          "getitem": 23,
+          "add": 21,
+          "reshape": 17,
+          "split": 10,
+          "max_pool2d": 3,
+          "permute": 3,
+          "bmm": 2,
+          "interpolate": 2,
+          "softmax": 2,
+          "sub": 2,
+          "truediv": 1
+        },
+        "notes": {
+          "4": "shape '[1, 4, 128, 400]' is invalid for input of size 819200",
+          "8": "shape '[1, 4, 128, 400]' is invalid for input of size 1638400"
+        }
+      }
     }
   ]
 }
