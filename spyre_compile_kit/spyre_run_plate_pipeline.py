@@ -30,7 +30,7 @@ def card_env(bdf: str) -> dict:
     return dict(kv.split("=", 1) for kv in out.split("\0") if "=" in kv)
 
 
-def encoder_proc(idx, env, a, q, barrier, stop, res_q):
+def encoder_proc(idx, env, a, q, ready, go, stop, res_q):
     os.environ.update(env)
     sys.path.insert(0, str(HERE))
     import numpy as np
@@ -44,7 +44,8 @@ def encoder_proc(idx, env, a, q, barrier, stop, res_q):
     with torch.no_grad():
         for _ in range(a.warmup):
             comp(x16)[0].cpu()
-    barrier.wait()
+    ready.put(1)
+    go.wait()
     produced = blocked = 0.0
     while not stop.is_set():
         with torch.no_grad():
@@ -61,7 +62,7 @@ def encoder_proc(idx, env, a, q, barrier, stop, res_q):
     res_q.put(("enc", idx, produced, blocked))
 
 
-def decoder_proc(idx, a, q, barrier, stop, res_q):
+def decoder_proc(idx, a, q, ready, go, stop, res_q):
     sys.path.insert(0, str(HERE))
     import numpy as np
     import torch
@@ -70,7 +71,8 @@ def decoder_proc(idx, a, q, barrier, stop, res_q):
     dec = load_kit_model(HERE, "plate_ocr_v5_dec").float()
     with torch.no_grad():
         dec(torch.zeros(a.batch, 484, 1, 288))
-    barrier.wait()
+    ready.put(1)
+    go.wait()
     done = []   # (time, plates)
     while True:
         try:
@@ -93,6 +95,7 @@ def main():
     ap.add_argument("--dec-threads", type=int, default=1)
     ap.add_argument("--enc-threads", type=int, default=1)
     ap.add_argument("--queue", type=int, default=0, help="queue slots (default 2 x decoder processes)")
+    ap.add_argument("--ready-timeout", type=float, default=420.0)
     ap.add_argument("--seconds", type=float, default=25.0)
     ap.add_argument("--warmup", type=int, default=8)
     ap.add_argument("--backend", default="sendnn")
@@ -101,25 +104,34 @@ def main():
     a = ap.parse_args()
     ctx = mp.get_context("spawn")
     q = ctx.Queue(maxsize=a.queue or 2 * a.dec_procs)
-    n_parties = a.cards + a.dec_procs + 1
-    barrier, stop, res_q = ctx.Barrier(n_parties), ctx.Event(), ctx.Queue()
+    n_workers = a.cards + a.dec_procs
+    ready, go, stop, res_q = ctx.Queue(), ctx.Event(), ctx.Event(), ctx.Queue()
     procs = []
     for i, bdf in enumerate(CARDS[:a.cards]):
         env = {} if a.no_env else card_env(bdf)
-        p = ctx.Process(target=encoder_proc, args=(i, env, a, q, barrier, stop, res_q))
+        p = ctx.Process(target=encoder_proc, args=(i, env, a, q, ready, go, stop, res_q))
         p.start(); procs.append(p); time.sleep(1.5)
     for i in range(a.dec_procs):
-        p = ctx.Process(target=decoder_proc, args=(i, a, q, barrier, stop, res_q))
+        p = ctx.Process(target=decoder_proc, args=(i, a, q, ready, go, stop, res_q))
         p.start(); procs.append(p)
-    try:
-        barrier.wait(timeout=900)
-    except Exception as e:  # noqa: BLE001
-        stop.set()
-        for p in procs:
-            p.kill()
-        print(json.dumps({"error": f"workers did not become ready: {type(e).__name__}",
-                          "alive": [p.is_alive() for p in procs]}))
-        return
+    n_ready, t_wait = 0, time.time()
+    while n_ready < n_workers:
+        try:
+            ready.get(timeout=1.0)
+            n_ready += 1
+            continue
+        except pyqueue.Empty:
+            pass
+        dead = [(i, p.exitcode) for i, p in enumerate(procs) if not p.is_alive()]
+        if dead or time.time() - t_wait > a.ready_timeout:
+            stop.set(); go.set()
+            for p in procs:
+                p.kill()
+            print(json.dumps({"error": "worker died before ready" if dead else "timeout waiting for workers",
+                              "ready": n_ready, "of": n_workers,
+                              "dead_idx_exitcode": dead, "note": "0..cards-1 are encoders (card order), then decoders"}), flush=True)
+            return
+    go.set()
     t0 = time.time()
     time.sleep(a.seconds)
     t1 = time.time()
