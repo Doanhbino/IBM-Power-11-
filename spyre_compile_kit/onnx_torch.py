@@ -104,17 +104,21 @@ def _avgpool(a, at, out, cd):
     st = tuple(at.get("strides", [1, 1]))
     cip = bool(at.get("count_include_pad", 0))
     if sym != (0, 0) and not at.get("ceil_mode", 0) and x.dim() == 4:
-        # F.avg_pool2d with padding returns zeros on Spyre (measured, plate_ocr_v5_enc): express it as a
-        # constant-kernel Conv (the same sum-of-window, divided by the window size or by the valid-element count).
+        # F.avg_pool2d with padding returns zeros on Spyre (measured on card, plate_ocr_v5_enc, cos 0.0).
+        # Depthwise Conv with an all-ones kernel compiles and is exact (cos 1.0, probe spyre_probe_avgpool.py);
+        # divide by the window size (count_include_pad) or by the per-position count of valid elements.
         n, c, h, w = x.shape
-        ker = torch.full((1, 1) + k, 1.0, dtype=x.dtype, device=x.device)
-        ssum = F.conv2d(x.reshape(n * c, 1, h, w), ker, None, st, sym)
-        ssum = ssum.reshape(n, c, ssum.shape[2], ssum.shape[3])
+        ker = torch.ones((c, 1) + k, dtype=x.dtype, device=x.device)
+        ssum = F.conv2d(x, ker, None, st, sym, 1, c)
         if cip:
             return ssum * (1.0 / (k[0] * k[1]))
-        ones = torch.ones((1, 1, h, w), dtype=x.dtype, device=x.device)
-        cnt = F.conv2d(ones, ker, None, st, sym)
-        return ssum * (1.0 / cnt)
+
+        def inv(size, kk, ss, pp, osz):
+            return [1.0 / sum(1 for t in range(kk) if 0 <= o * ss - pp + t < size) for o in range(osz)]
+
+        ih = torch.tensor(inv(h, k[0], st[0], sym[0], ssum.shape[2]), dtype=x.dtype, device=x.device)
+        iw = torch.tensor(inv(w, k[1], st[1], sym[1], ssum.shape[3]), dtype=x.dtype, device=x.device)
+        return ssum * (ih[:, None] * iw[None, :])
     return F.avg_pool2d(x, k, st, sym, ceil_mode=bool(at.get("ceil_mode", 0)), count_include_pad=cip)
 
 
