@@ -48,6 +48,7 @@ def main() -> None:
     ap.add_argument("--child", type=int, default=None)
     ap.add_argument("--lo", type=int, default=0)
     ap.add_argument("--hi", type=int, default=None)
+    ap.add_argument("--scan", action="store_true", help="try every node in [lo,hi] (compile + cosine) instead of bisecting")
     a = ap.parse_args()
     if a.child is not None:
         return child(a)
@@ -55,6 +56,11 @@ def main() -> None:
     import onnx_torch
     md = HERE / "models" / a.slug
     nodes = onnx_torch.load_graph(md, "cpu", md / "weights_fp16.pt").nodes
+    if a.scan:
+        for i in range(a.lo, (a.hi if a.hi is not None else len(nodes) - 1) + 1):
+            res, dt = trial(a, i)
+            print(f"node {i} {nodes[i]['op']}: {'OK ' + json.dumps(res) if res else 'FAIL ' + str(dt)}", flush=True)
+        return
     lo, hi = a.lo, (a.hi if a.hi is not None else len(nodes) - 1)
     res, dt = trial(a, hi)
     if res is not None:
