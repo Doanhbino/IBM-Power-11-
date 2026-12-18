@@ -35,18 +35,30 @@ def worker(a) -> None:
     x16 = preprocess(torch, np.random.default_rng(0).integers(0, 255, (1, 64, 80, 3), dtype=np.uint8)).half()
     enc = load_kit_model(HERE, "plate_ocr_v5_enc")
     dec = load_kit_model(HERE, "plate_ocr_v5_dec").float() if a.decoder else None
-    comp = torch.compile(enc, backend=a.backend, dynamic=False)
+    box = {}
 
     def once():
         with torch.no_grad():
-            o = [t.detach().cpu().float() for t in comp(x16)]
+            o = [t.detach().cpu().float() for t in box["comp"](x16)]
             if dec is not None:
                 dec(*o)
 
-    for _ in range(a.warmup):
-        once()
+    attempts = 0
+    while True:  # compile can fail intermittently when many cards compile at once: retry, and report it
+        attempts += 1
+        try:
+            torch._dynamo.reset()
+            box["comp"] = torch.compile(enc, backend=a.backend, dynamic=False)
+            for _ in range(a.warmup):
+                once()
+            break
+        except Exception as e:  # noqa: BLE001
+            print(f"compile/warmup attempt {attempts} failed: {str(e).splitlines()[-1][:200]}", file=sys.stderr, flush=True)
+            if attempts >= a.compile_retries:
+                raise
+            time.sleep(3)
     d = Path(a.sync)
-    (d / f"ready_{a.tag}").write_text("1")
+    (d / f"ready_{a.tag}").write_text(str(attempts))
     while not (d / "go").exists():
         time.sleep(0.01)
     t_go = float((d / "go").read_text())
@@ -70,15 +82,15 @@ def run_config(a, cards: list[str]) -> dict:
     for i, bdf in enumerate(cards):
         cmd = (f"cd {HERE} && " + ("" if a.no_env else f"source spyre_env.sh {bdf} >/dev/null && ") +
                f"exec python3 spyre_run_plate_multi.py --worker --card {bdf} --tag {i} --sync {sync} "
-               f"--seconds {a.seconds} --warmup {a.warmup} --backend {a.backend} --dec-threads {a.dec_threads} --enc-threads {a.enc_threads}"
+               f"--seconds {a.seconds} --warmup {a.warmup} --backend {a.backend} --dec-threads {a.dec_threads} --enc-threads {a.enc_threads} --compile-retries {a.compile_retries}"
                + (" --decoder" if a.decoder else ""))
         procs.append(subprocess.Popen(["bash", "-c", cmd], stdout=subprocess.DEVNULL, stderr=open(sync / f"err_{i}.txt", "w")))
         time.sleep(a.stagger)
     t0 = time.time()
     while len(list(sync.glob("ready_*"))) < len(cards):
         if any(p.poll() is not None for p in procs):
-            errs = {cards[i]: (sync / f"err_{i}.txt").read_text()[-1500:] for i in range(len(cards))
-                    if procs[i].poll() is not None}
+            errs = {cards[i]: [ln for ln in (sync / f"err_{i}.txt").read_text().splitlines() if ln.strip()][-3:]
+                    for i in range(len(cards)) if procs[i].poll() is not None}
             for p in procs:
                 p.kill()
             return {"cards": len(cards), "error": "worker exited before ready", "stderr_tail": errs}
@@ -103,7 +115,10 @@ def run_config(a, cards: list[str]) -> dict:
         per.append({"card": r["card"], "n": r["n"], "plates_per_s": round(pps, 1),
                     "p50_ms": round(statistics.median(lat), 2) if lat else None,
                     "p95_ms": round(lat[int(0.95 * (len(lat) - 1))], 2) if lat else None})
-    return {"cards": len(cards), "decoder_on_cpu": a.decoder, "total_plates_per_s": round(total, 1), "per_card": per}
+    retries = {cards[i]: int((sync / f"ready_{i}").read_text()) - 1 for i in range(len(cards))
+               if (sync / f"ready_{i}").exists() and int((sync / f"ready_{i}").read_text()) > 1}
+    return {"cards": len(cards), "decoder_on_cpu": a.decoder, "total_plates_per_s": round(total, 1),
+            "compile_retries": retries, "per_card": per}
 
 
 def main() -> None:
@@ -119,6 +134,7 @@ def main() -> None:
     ap.add_argument("--enc-threads", type=int, default=2, help="torch threads per worker without --decoder")
     ap.add_argument("--backend", default="sendnn")
     ap.add_argument("--no-env", action="store_true", help="do not source spyre_env.sh (local eager test)")
+    ap.add_argument("--compile-retries", type=int, default=3)
     ap.add_argument("--stagger", type=float, default=2.0, help="seconds between worker launches (compile storms)")
     ap.add_argument("--ready-timeout", type=float, default=900)
     ap.add_argument("--out", default="results_run/plate_multi.json")
