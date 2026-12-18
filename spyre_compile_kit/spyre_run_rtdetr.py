@@ -67,10 +67,38 @@ def dets(logits, boxes, th):
     return sorted([(int(ci), round(float(si), 3), [round(float(v), 3) for v in bi]) for ci, si, bi in zip(c[k], s[k], boxes[0][k])], key=lambda t: -t[1])
 
 
-def compile_model(torch, onnx_torch, mdir, a, x16):
-    model = onnx_torch.load_graph(mdir, "cpu", mdir / "weights_fp16.pt")
-    torch._dynamo.reset()
-    return torch.compile(model, backend=a.backend, dynamic=False)
+SPLIT = (55, 99)   # nodes [0,55) backbone+input_proj on Spyre, [55,99) AIFI self-attention on CPU, [99,end) CCFM on Spyre
+
+
+class Pipe:
+    """Spyre part A -> CPU AIFI (fp32) -> Spyre part C. Returns the 3 feature maps as float32 numpy arrays."""
+
+    def __init__(self, torch, onnx_torch, mdir, a):
+        self.torch = torch
+        w = mdir / "weights_fp16.pt"
+        self.A = onnx_torch.make_segment(mdir, 0, SPLIT[0], w).eval()
+        self.B = onnx_torch.make_segment(mdir, SPLIT[0], SPLIT[1], w).float().eval()
+        n = len(onnx_torch.load_graph(mdir, "cpu", w).nodes)
+        self.C = onnx_torch.make_segment(mdir, SPLIT[1], n, w).eval()
+        torch._dynamo.reset()
+        self.cA = torch.compile(self.A, backend=a.backend, dynamic=False)
+        self.cC = torch.compile(self.C, backend=a.backend, dynamic=False)
+        self.t = {}
+
+    def __call__(self, x16):
+        torch = self.torch
+        t0 = time.perf_counter()
+        oa = self.cA(x16)
+        env = {k: v.detach().cpu() for k, v in zip(self.A.output_names, oa)}
+        t1 = time.perf_counter()
+        ob = self.B(*[env[k].float() for k in self.B.input_names])
+        env.update({k: v for k, v in zip(self.B.output_names, ob)})
+        t2 = time.perf_counter()
+        oc = self.cC(*[env[k].half().contiguous() for k in self.C.input_names])
+        res = [t.detach().cpu().float().numpy() for t in oc]
+        t3 = time.perf_counter()
+        self.t = {"spyre_A": (t1 - t0) * 1000, "cpu_aifi": (t2 - t1) * 1000, "spyre_C": (t3 - t2) * 1000}
+        return res
 
 
 def single(a) -> dict:
@@ -87,7 +115,7 @@ def single(a) -> dict:
                     t0 = time.perf_counter(); ref(torch.from_numpy(x32)); ts.append((time.perf_counter() - t0) * 1000)
                 rep[f"cpu_fp32_encoder_ms_{nt}thr_p50"] = round(statistics.median(ts[2:]), 1)
             torch.set_num_threads(a.threads)
-    comp = compile_model(torch, onnx_torch, mdir, a, x16)
+    comp = Pipe(torch, onnx_torch, mdir, a)
     t0 = time.perf_counter()
     with torch.no_grad():
         comp(x16)
@@ -96,17 +124,19 @@ def single(a) -> dict:
         with torch.no_grad():
             comp(x16)
     dec = make_decoder(a)
-    t_dev, t_dec = [], []
+    t_dev, t_dec, stages = [], [], {"spyre_A": [], "cpu_aifi": [], "spyre_C": []}
     for _ in range(a.iters):
         t0 = time.perf_counter()
         with torch.no_grad():
-            out = comp(x16)
-        feats = [t.detach().cpu().float().numpy() for t in out]
+            feats = comp(x16)
+        for k in stages:
+            stages[k].append(comp.t[k])
         t1 = time.perf_counter()
         res = dec(feats) if dec else None
         t2 = time.perf_counter()
         t_dev.append((t1 - t0) * 1000); t_dec.append((t2 - t1) * 1000)
-    rep["timing_ms"] = {"spyre_encoder_plus_copy": {"p50": round(pct(t_dev, 50), 2), "p95": round(pct(t_dev, 95), 2)}}
+    rep["timing_ms"] = {"encoder_total_A_aifi_C": {"p50": round(pct(t_dev, 50), 2), "p95": round(pct(t_dev, 95), 2)},
+                        **{k: {"p50": round(pct(v, 50), 2)} for k, v in stages.items()}}
     if dec:
         rep["timing_ms"]["cpu_decoder_onnxruntime"] = {"p50": round(pct(t_dec, 50), 2), "p95": round(pct(t_dec, 95), 2), "threads": a.dec_threads}
     rep["feature_parity"] = {}
@@ -132,7 +162,7 @@ def worker(a) -> None:
     while True:
         attempts += 1
         try:
-            comp = compile_model(torch, onnx_torch, mdir, a, x16)
+            comp = Pipe(torch, onnx_torch, mdir, a)
             with torch.no_grad():
                 for _ in range(a.warmup):
                     comp(x16)
@@ -153,8 +183,7 @@ def worker(a) -> None:
     while True:
         t0 = time.perf_counter()
         with torch.no_grad():
-            out = comp(x16)
-        feats = [t.detach().cpu().float().numpy() for t in out]
+            feats = comp(x16)
         if dec:
             dec(feats)
         t1 = time.perf_counter()

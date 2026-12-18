@@ -355,6 +355,30 @@ _OPS = {
 }
 
 
+def segment_io(model: "OnnxGraphModule", lo: int, hi: int):
+    """Tensor names a node segment [lo, hi) must be fed with / must return so the full graph can be run as segments."""
+    nodes = model.nodes
+    produced_in = {o for n in nodes[lo:hi] for o in n["out"]}
+    before = set(model.input_names) | {o for n in nodes[:lo] for o in n["out"]}
+    seg_in = []
+    for n in nodes[lo:hi]:
+        for t in n["in"]:
+            if t in before and t not in produced_in and t not in seg_in:
+                seg_in.append(t)
+    later = {t for n in nodes[hi:] for t in n["in"]} | set(model.output_names)
+    seg_out = [o for n in nodes[lo:hi] for o in n["out"] if o in later]
+    return seg_in, seg_out
+
+
+def make_segment(model_dir: Path, lo: int, hi: int, weights_path=None):
+    """Sub-module running nodes [lo, hi) of a kit graph; inputs/outputs from segment_io."""
+    full = load_graph(model_dir, "cpu", weights_path)
+    ins, outs = segment_io(full, lo, hi)
+    full.nodes = full.nodes[lo:hi]
+    full.input_names, full.output_names = ins, outs
+    return full
+
+
 def load_graph(model_dir: Path, device="cpu", weights_path=None) -> OnnxGraphModule:
     graph = json.loads((Path(model_dir) / "graph.json").read_text(encoding="utf-8"))
     model = OnnxGraphModule(graph, device=device)
