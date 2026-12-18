@@ -25,6 +25,9 @@ HERE = Path(__file__).resolve().parent
 
 
 def worker(a) -> None:
+    import os
+    for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[k] = str(a.dec_threads if a.decoder else a.enc_threads)
     sys.path.insert(0, str(HERE))
     import numpy as np
     import torch

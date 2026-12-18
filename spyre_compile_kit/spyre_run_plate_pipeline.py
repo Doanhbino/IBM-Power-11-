@@ -32,6 +32,8 @@ def card_env(bdf: str) -> dict:
 
 def encoder_proc(idx, env, a, q, ready, go, stop, res_q):
     os.environ.update(env)
+    for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[k] = str(a.enc_threads)   # a BLAS pool sized to the logical CPUs (240) per process exhausts pids
     sys.path.insert(0, str(HERE))
     import numpy as np
     import torch
@@ -40,10 +42,21 @@ def encoder_proc(idx, env, a, q, ready, go, stop, res_q):
     if a.backend == "sendnn":
         import torch_sendnn  # noqa: F401
     x16 = preprocess(torch, np.random.default_rng(idx).integers(0, 255, (a.batch, 64, 80, 3), dtype=np.uint8)).half()
-    comp = torch.compile(load_kit_model(HERE, "plate_ocr_v5_enc"), backend=a.backend, dynamic=False)
-    with torch.no_grad():
-        for _ in range(a.warmup):
-            comp(x16)[0].cpu()
+    attempts = 0
+    while True:   # compile can fail intermittently when many cards compile at once
+        attempts += 1
+        try:
+            torch._dynamo.reset()
+            comp = torch.compile(load_kit_model(HERE, "plate_ocr_v5_enc"), backend=a.backend, dynamic=False)
+            with torch.no_grad():
+                for _ in range(a.warmup):
+                    comp(x16)[0].cpu()
+            break
+        except Exception as e:  # noqa: BLE001
+            print(f"encoder {idx}: compile attempt {attempts} failed: {str(e).splitlines()[-1][:160]}", file=sys.stderr, flush=True)
+            if attempts >= 3:
+                raise
+            time.sleep(3)
     ready.put(1)
     go.wait()
     produced = blocked = 0.0
@@ -63,6 +76,8 @@ def encoder_proc(idx, env, a, q, ready, go, stop, res_q):
 
 
 def decoder_proc(idx, a, q, ready, go, stop, res_q):
+    for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[k] = str(a.dec_threads)
     sys.path.insert(0, str(HERE))
     import numpy as np
     import torch
