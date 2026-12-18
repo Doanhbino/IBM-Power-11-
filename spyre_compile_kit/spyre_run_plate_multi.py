@@ -29,7 +29,7 @@ def worker(a) -> None:
     import numpy as np
     import torch
     from spyre_run_plate import load_kit_model, preprocess
-    torch.set_num_threads(a.dec_threads if a.decoder else 2)
+    torch.set_num_threads(a.dec_threads if a.decoder else a.enc_threads)
     if a.backend == "sendnn":
         import torch_sendnn  # noqa: F401
     x16 = preprocess(torch, np.random.default_rng(0).integers(0, 255, (1, 64, 80, 3), dtype=np.uint8)).half()
@@ -70,7 +70,7 @@ def run_config(a, cards: list[str]) -> dict:
     for i, bdf in enumerate(cards):
         cmd = (f"cd {HERE} && " + ("" if a.no_env else f"source spyre_env.sh {bdf} >/dev/null && ") +
                f"exec python3 spyre_run_plate_multi.py --worker --card {bdf} --tag {i} --sync {sync} "
-               f"--seconds {a.seconds} --warmup {a.warmup} --backend {a.backend} --dec-threads {a.dec_threads}"
+               f"--seconds {a.seconds} --warmup {a.warmup} --backend {a.backend} --dec-threads {a.dec_threads} --enc-threads {a.enc_threads}"
                + (" --decoder" if a.decoder else ""))
         procs.append(subprocess.Popen(["bash", "-c", cmd], stdout=subprocess.DEVNULL, stderr=open(sync / f"err_{i}.txt", "w")))
     t0 = time.time()
@@ -113,7 +113,8 @@ def main() -> None:
     ap.add_argument("--seconds", type=float, default=20.0)
     ap.add_argument("--warmup", type=int, default=10)
     ap.add_argument("--decoder", action="store_true", help="also run the CPU decoder after each encoder call")
-    ap.add_argument("--dec-threads", type=int, default=4)
+    ap.add_argument("--dec-threads", type=int, default=4, help="torch threads per worker when --decoder")
+    ap.add_argument("--enc-threads", type=int, default=2, help="torch threads per worker without --decoder")
     ap.add_argument("--backend", default="sendnn")
     ap.add_argument("--no-env", action="store_true", help="do not source spyre_env.sh (local eager test)")
     ap.add_argument("--ready-timeout", type=float, default=900)
