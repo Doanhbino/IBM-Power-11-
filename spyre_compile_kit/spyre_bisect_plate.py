@@ -50,7 +50,7 @@ def main() -> None:
         name = node["out"][0]
         ref.output_names = [name]
         with torch.no_grad():
-            r = ref(*ins32).float()
+            r = ref(*ins32)[0].float()
         m = load_kit_model(kit, a.slug)
         m.output_names = [name]
         torch._dynamo.reset()
@@ -59,7 +59,7 @@ def main() -> None:
         try:
             t0 = time.perf_counter()
             with torch.no_grad():
-                o = comp(*[t.half() for t in ins32]).detach().cpu().float()
+                o = comp(*[t.half() for t in ins32])[0].detach().cpu().float()
             row["s"] = round(time.perf_counter() - t0, 1)
             row["cos"] = round(float(torch.nn.functional.cosine_similarity(o.flatten(), r.flatten(), dim=0)), 5)
             row["maxabs"] = round(float((o - r).abs().max()), 4)

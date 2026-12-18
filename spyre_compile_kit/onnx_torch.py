@@ -65,7 +65,7 @@ class OnnxGraphModule(nn.Module):
             for name, val in zip(n["out"], res):
                 env[name] = val
         outs = tuple(env[o] for o in self.output_names)
-        return outs if len(outs) > 1 else outs[0]
+        return outs
 
 
 def _ints(v):
@@ -80,15 +80,6 @@ def _conv(a, at, out, cd):
     if sym is None:
         x = F.pad(x, (pads[1], pads[3], pads[0], pads[2]))
         sym = (0, 0)
-    if (tuple(w.shape[2:]) == (1, 1) and x.dim() == 4 and x.shape[0] == 1 and x.shape[3] == 1
-            and tuple(at.get("strides", [1, 1])) == (1, 1) and sym == (0, 0) and int(at.get("group", 1)) == 1):
-        # 1x1 Conv on a [1,C,H,1] tensor is left to the CPU by torch_sendnn (measured: 7.6 ms _slow_conv2d on the
-        # plate encoder's last layer). Same math as a const-weight 2D matmul, which compiles on the card.
-        co, ci = w.shape[0], w.shape[1]
-        y = w.reshape(co, ci) @ x.reshape(ci, x.shape[2])
-        if b is not None:
-            y = y + b.reshape(co, 1)
-        return y.reshape(1, co, x.shape[2], 1)
     return F.conv2d(x, w, b, stride=tuple(at.get("strides", [1, 1])), padding=sym,
                     dilation=tuple(at.get("dilations", [1, 1])), groups=int(at.get("group", 1)))
 

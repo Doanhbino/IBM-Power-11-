@@ -7897,9 +7897,9 @@
     {
       "slug": "plate_ocr_v5_enc",
       "class_name": "OnnxGraphModule",
-      "group": "Plate OCR encoder (InceptionV3 tower + attention precompute)",
+      "group": "Plate OCR encoder (InceptionV3 tower, output [1,484,1,288])",
       "source_onnx": "plate_reg_v5.onnx",
-      "note": "ONNX cut ['AttentionOcr_v1/conv_tower_fn/INCE/InceptionV3/Conv2d_1a_3x3/Conv2D__76:0'] -> ['AttentionOcr_v1/sequence_logit_fn/SQLR/LSTM/attention_decoder/Reshape:0', 'AttentionOcr_v1/sequence_logit_fn/SQLR/LSTM/attention_decoder/Conv2D:0'], replayed by onnx_torch.py",
+      "note": "ONNX cut ['AttentionOcr_v1/conv_tower_fn/INCE/InceptionV3/Conv2d_1a_3x3/Conv2D__76:0'] -> ['AttentionOcr_v1/sequence_logit_fn/SQLR/LSTM/attention_decoder/Reshape:0'], replayed by onnx_torch.py",
       "inputs": [
         {
           "name": "AttentionOcr_v1/conv_tower_fn/INCE/InceptionV3/Conv2d_1a_3x3/Conv2D__76:0",
@@ -7924,30 +7924,19 @@
             288
           ],
           "dtype": "1"
-        },
-        {
-          "name": "AttentionOcr_v1/sequence_logit_fn/SQLR/LSTM/attention_decoder/Conv2D:0",
-          "var": "AttentionOcr_v1/sequence_logit_fn/SQLR/LSTM/attention_decoder/Conv2D:0",
-          "shape": [
-            1,
-            288,
-            484,
-            1
-          ],
-          "dtype": "1"
         }
       ],
-      "emitted_layer_count": 64,
+      "emitted_layer_count": 62,
       "total_gflops_b1": 0.0,
-      "weight_fp16_mb": 2.05,
+      "weight_fp16_mb": 1.89,
       "fits_spyre_64mb_l3_scratchpad": true,
       "emitted_op_histogram": {
-        "Conv": 27,
+        "Conv": 26,
         "Relu": 26,
         "AveragePool": 3,
         "Concat": 3,
         "MaxPool": 2,
-        "Transpose": 2,
+        "Transpose": 1,
         "Reshape": 1
       },
       "meta_verification": {
@@ -7960,9 +7949,9 @@
     {
       "slug": "plate_ocr_v5_dec",
       "class_name": "OnnxGraphModule",
-      "group": "Plate OCR decoder (13-step LSTM attention)",
+      "group": "Plate OCR decoder (1x1 conv + 13-step LSTM attention), input [1,484,1,288]",
       "source_onnx": "plate_reg_v5.onnx",
-      "note": "ONNX cut ['AttentionOcr_v1/sequence_logit_fn/SQLR/LSTM/attention_decoder/Reshape:0', 'AttentionOcr_v1/sequence_logit_fn/SQLR/LSTM/attention_decoder/Conv2D:0'] -> ['classes:0', 'scores:0', 'softmax_tensor:0'], replayed by onnx_torch.py",
+      "note": "ONNX cut ['AttentionOcr_v1/sequence_logit_fn/SQLR/LSTM/attention_decoder/Reshape:0'] -> ['classes:0', 'scores:0', 'softmax_tensor:0'], replayed by onnx_torch.py",
       "inputs": [
         {
           "name": "AttentionOcr_v1/sequence_logit_fn/SQLR/LSTM/attention_decoder/Reshape:0",
@@ -7972,17 +7961,6 @@
             484,
             1,
             288
-          ],
-          "dtype": "float16"
-        },
-        {
-          "name": "AttentionOcr_v1/sequence_logit_fn/SQLR/LSTM/attention_decoder/Conv2D:0",
-          "arg": "x1",
-          "shape": [
-            1,
-            288,
-            484,
-            1
           ],
           "dtype": "float16"
         }
@@ -8017,9 +7995,9 @@
           "dtype": "1"
         }
       ],
-      "emitted_layer_count": 443,
+      "emitted_layer_count": 445,
       "total_gflops_b1": 0.0,
-      "weight_fp16_mb": 1.18,
+      "weight_fp16_mb": 1.34,
       "fits_spyre_64mb_l3_scratchpad": true,
       "emitted_op_histogram": {
         "Mul": 62,
@@ -8030,14 +8008,15 @@
         "Sigmoid": 36,
         "ReduceSum": 26,
         "Reshape": 25,
+        "Transpose": 14,
         "Softmax": 14,
-        "Transpose": 13,
         "Unsqueeze": 13,
         "ArgMax": 13,
         "Min": 13,
         "Max": 13,
         "OneHot": 12,
         "Split": 12,
+        "Conv": 1,
         "GlobalMaxPool": 1,
         "Squeeze": 1,
         "MatMul": 1,

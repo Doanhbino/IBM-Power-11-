@@ -73,10 +73,12 @@ def run_config(a, cards: list[str]) -> dict:
                f"--seconds {a.seconds} --warmup {a.warmup} --backend {a.backend} --dec-threads {a.dec_threads} --enc-threads {a.enc_threads}"
                + (" --decoder" if a.decoder else ""))
         procs.append(subprocess.Popen(["bash", "-c", cmd], stdout=subprocess.DEVNULL, stderr=open(sync / f"err_{i}.txt", "w")))
+        time.sleep(a.stagger)
     t0 = time.time()
     while len(list(sync.glob("ready_*"))) < len(cards):
         if any(p.poll() is not None for p in procs):
-            errs = {i: (sync / f"err_{i}.txt").read_text()[-300:] for i in range(len(cards))}
+            errs = {cards[i]: (sync / f"err_{i}.txt").read_text()[-1500:] for i in range(len(cards))
+                    if procs[i].poll() is not None}
             for p in procs:
                 p.kill()
             return {"cards": len(cards), "error": "worker exited before ready", "stderr_tail": errs}
@@ -117,6 +119,7 @@ def main() -> None:
     ap.add_argument("--enc-threads", type=int, default=2, help="torch threads per worker without --decoder")
     ap.add_argument("--backend", default="sendnn")
     ap.add_argument("--no-env", action="store_true", help="do not source spyre_env.sh (local eager test)")
+    ap.add_argument("--stagger", type=float, default=2.0, help="seconds between worker launches (compile storms)")
     ap.add_argument("--ready-timeout", type=float, default=900)
     ap.add_argument("--out", default="results_run/plate_multi.json")
     a = ap.parse_args()
