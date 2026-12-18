@@ -70,10 +70,13 @@ def main() -> None:
 
     init = {i.name: numpy_helper.to_array(i) for i in model.graph.initializer}
     onehot_values = {n.input[2] for n in model.graph.node if n.op_type == "OneHot" and len(n.input) > 2}
+    resize_params = {x for n in model.graph.node if n.op_type == "Resize" for x in list(n.input)[1:] if x}
     consts: dict = {}
     weights: dict = {}
     for name, arr in init.items():
-        if name in onehot_values:
+        if name in resize_params:  # static Resize scales/sizes must be python numbers (a tensor causes a dynamo graph break)
+            consts[name] = [float(v) for v in arr.reshape(-1)]
+        elif name in onehot_values:
             consts[name] = [float(v) for v in arr.reshape(-1)]
         elif arr.dtype.kind in "iu" and arr.size <= 64:
             consts[name] = [int(v) for v in arr.reshape(-1)]
