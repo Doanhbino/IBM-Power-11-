@@ -32,6 +32,11 @@ def card_env(bdf: str) -> dict:
 
 def encoder_proc(idx, env, a, q, ready, go, stop, res_q):
     os.environ.update(env)
+    # the DeepRT compiler writes export_dtcompiler/r0_1/... relative to the cwd (every process is rank 0):
+    # a private cwd per encoder keeps concurrent compiles from clobbering each other's files
+    wd = Path(f"/tmp/plate_pipe_cwd_{os.getpid()}_{idx}")
+    wd.mkdir(parents=True, exist_ok=True)
+    os.chdir(wd)
     for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ[k] = str(a.enc_threads)   # a BLAS pool sized to the logical CPUs (240) per process exhausts pids
     sys.path.insert(0, str(HERE))

@@ -26,6 +26,9 @@ HERE = Path(__file__).resolve().parent
 
 def worker(a) -> None:
     import os
+    wd = Path(f"/tmp/plate_multi_cwd_{os.getpid()}_{a.tag}")   # private cwd: the compiler writes export_dtcompiler/r0_1 there
+    wd.mkdir(parents=True, exist_ok=True)
+    os.chdir(wd)
     for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ[k] = str(a.dec_threads if a.decoder else a.enc_threads)
     sys.path.insert(0, str(HERE))
