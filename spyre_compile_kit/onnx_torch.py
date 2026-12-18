@@ -186,6 +186,41 @@ def _reducesum(a, at, out, cd):
     return x.sum(dim=tuple(axes), keepdim=bool(at.get("keepdims", 1)))
 
 
+def _reducemean(a, at, out, cd):
+    x = a[0]
+    axes = at.get("axes")
+    if axes is None and len(a) > 1 and a[1] is not None:
+        axes = a[1]
+    axes = tuple(_ints(axes)) if axes is not None else tuple(range(x.dim()))
+    return x.mean(dim=axes, keepdim=bool(at.get("keepdims", 1)))
+
+
+def _slice(a, at, out, cd):
+    x = a[0]
+    starts, ends = _ints(a[1]), _ints(a[2])
+    axes = _ints(a[3]) if len(a) > 3 and a[3] is not None else list(range(len(starts)))
+    steps = _ints(a[4]) if len(a) > 4 and a[4] is not None else [1] * len(starts)
+    for s0, e0, ax, st in zip(starts, ends, axes, steps):
+        n = x.shape[ax]
+        e0 = min(e0, n)
+        s0 = s0 if s0 >= 0 else s0 + n
+        x = x.narrow(ax, s0, e0 - s0) if st == 1 else x.index_select(ax, torch.arange(s0, e0, st, device=x.device))
+    return x
+
+
+def _resize_nearest(a, at, out, cd):
+    # integer nearest upsampling via expand+reshape (avoids interpolate lowering)
+    x = a[0]
+    scales = a[2] if len(a) > 2 and a[2] is not None else None
+    sc = [float(v) for v in scales] if scales is not None and len(scales) else None
+    if sc is None or at.get("mode", "nearest") != "nearest" or any(v != int(v) for v in sc):
+        raise NotImplementedError("Resize: only integer nearest scales")
+    n, c, h, w = x.shape
+    sh, sw = int(sc[2]), int(sc[3])
+    y = x.reshape(n, c, h, 1, w, 1).expand(n, c, h, sh, w, sw)
+    return y.reshape(n, c, h * sh, w * sw)
+
+
 def _minmax(is_min):
     def f(a, at, out, cd):
         y = a[0]
@@ -239,7 +274,21 @@ def _concat(a, axis):
     return torch.cat(a, dim=ax)
 
 
+def _matmul(x, y):
+    """4D activation x activation matmul with several heads -> per-head 2D matmuls
+    (batched form fails/miscompiles on Spyre; per-head 2D matmul is the pattern that works)."""
+    if x.ndim == 4 and y.ndim == 4 and x.shape[0] == 1 and y.shape[0] == 1 and x.shape[1] > 1 and x.shape[1] == y.shape[1]:
+        return torch.stack([x[0, h].contiguous() @ y[0, h].contiguous() for h in range(x.shape[1])], dim=0).unsqueeze(0)
+    return torch.matmul(x, y)
+
+
 _OPS = {
+    "ReduceMean": _reducemean,
+    "Slice": _slice,
+    "Resize": _resize_nearest,
+    "Erf": lambda a, at, o, cd: torch.erf(a[0]),
+    "Sqrt": lambda a, at, o, cd: torch.sqrt(a[0]),
+    "Pow": lambda a, at, o, cd: torch.pow(a[0], float(a[1])),
     "Conv": _conv,
     "Relu": lambda a, at, o, cd: F.relu(a[0]),
     "Sigmoid": lambda a, at, o, cd: torch.sigmoid(a[0]),
@@ -258,7 +307,7 @@ _OPS = {
     "Min": _minmax(True),
     "Max": _minmax(False),
     "Gemm": _gemm,
-    "MatMul": lambda a, at, o, cd: torch.matmul(a[0], a[1]),
+    "MatMul": lambda a, at, o, cd: _matmul(a[0], a[1]),
     "ReduceSum": _reducesum,
     "Unsqueeze": _unsqueeze,
     "Squeeze": _squeeze,

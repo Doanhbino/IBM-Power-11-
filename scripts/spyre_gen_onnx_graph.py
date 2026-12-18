@@ -53,7 +53,20 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as td:
         cut = Path(td) / "cut.onnx"
         utils.extract_model(a.onnx, str(cut), a.inputs, a.outputs)
-        model = shape_inference.infer_shapes(onnx.load(str(cut)))
+        model = onnx.load(str(cut))
+        # fold Constant nodes (tensor-valued) into initializers
+        keep = []
+        for n in model.graph.node:
+            if n.op_type == "Constant" and n.attribute and n.attribute[0].name == "value":
+                t = onnx.TensorProto()
+                t.CopyFrom(n.attribute[0].t)
+                t.name = n.output[0]
+                model.graph.initializer.append(t)
+            else:
+                keep.append(n)
+        del model.graph.node[:]
+        model.graph.node.extend(keep)
+        model = shape_inference.infer_shapes(model)
 
     init = {i.name: numpy_helper.to_array(i) for i in model.graph.initializer}
     onehot_values = {n.input[2] for n in model.graph.node if n.op_type == "OneHot" and len(n.input) > 2}

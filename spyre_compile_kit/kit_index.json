@@ -8085,6 +8085,93 @@
       "params": 1763224,
       "weight_fp16_mb": 3.36,
       "fits_spyre_64mb_l3_scratchpad": true
+    },
+    {
+      "slug": "rtdetrv2_r18_enc3",
+      "class_name": "OnnxGraphModule",
+      "group": "RT-DETRv2 R18 encoder (backbone+AIFI+CCFM), per-head attention",
+      "source_onnx": "r18_basic.onnx",
+      "note": "ONNX cut ['images'] -> ['/model/encoder/fpn_blocks.1/conv3/act/Mul_output_0', '/model/encoder/pan_blocks.0/conv3/act/Mul_output_0', '/model/encoder/pan_blocks.1/conv3/act/Mul_output_0'], replayed by onnx_torch.py",
+      "inputs": [
+        {
+          "name": "images",
+          "arg": "x0",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "/model/encoder/fpn_blocks.1/conv3/act/Mul_output_0",
+          "var": "/model/encoder/fpn_blocks.1/conv3/act/Mul_output_0",
+          "shape": [
+            1,
+            256,
+            80,
+            80
+          ],
+          "dtype": "1"
+        },
+        {
+          "name": "/model/encoder/pan_blocks.0/conv3/act/Mul_output_0",
+          "var": "/model/encoder/pan_blocks.0/conv3/act/Mul_output_0",
+          "shape": [
+            1,
+            256,
+            40,
+            40
+          ],
+          "dtype": "1"
+        },
+        {
+          "name": "/model/encoder/pan_blocks.1/conv3/act/Mul_output_0",
+          "var": "/model/encoder/pan_blocks.1/conv3/act/Mul_output_0",
+          "shape": [
+            1,
+            256,
+            20,
+            20
+          ],
+          "dtype": "1"
+        }
+      ],
+      "emitted_layer_count": 211,
+      "total_gflops_b1": 0.0,
+      "weight_fp16_mb": 30.63,
+      "fits_spyre_64mb_l3_scratchpad": true,
+      "emitted_op_histogram": {
+        "Conv": 54,
+        "Mul": 34,
+        "Sigmoid": 28,
+        "Add": 20,
+        "Relu": 19,
+        "Reshape": 14,
+        "Transpose": 9,
+        "Gemm": 6,
+        "ReduceMean": 4,
+        "Concat": 4,
+        "AveragePool": 3,
+        "Div": 3,
+        "MatMul": 2,
+        "Sub": 2,
+        "Pow": 2,
+        "Sqrt": 2,
+        "Resize": 2,
+        "MaxPool": 1,
+        "Softmax": 1,
+        "Erf": 1
+      },
+      "meta_verification": {
+        "meta_verified": true,
+        "supported_static_batches_in_b1_graph": [
+          1
+        ]
+      }
     }
   ]
 }
