@@ -55,10 +55,13 @@ def main():
         rows.append(row)
     if a.profile:
         from torch.profiler import ProfilerActivity, profile
-        with profile(activities=[ProfilerActivity.CPU]) as prof, torch.no_grad():
+        with profile(activities=[ProfilerActivity.CPU], record_shapes=True) as prof, torch.no_grad():
             for _ in range(20):
                 [t.cpu().float() for t in comp(x16)]
-        print(prof.key_averages().table(sort_by="self_cpu_time_total", row_limit=15, max_name_column_width=60))
+        print(prof.key_averages().table(sort_by="self_cpu_time_total", row_limit=8, max_name_column_width=40))
+        print("--- CPU conv ops by input shape ---")
+        print(prof.key_averages(group_by_input_shape=True).table(
+            sort_by="self_cpu_time_total", row_limit=6, max_name_column_width=30, max_shapes_column_width=110))
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(rows, indent=1) + "\n")
 
