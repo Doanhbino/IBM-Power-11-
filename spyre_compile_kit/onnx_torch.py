@@ -41,9 +41,34 @@ class OnnxGraphModule(nn.Module):
             dt = {"float16": torch.float16, "float32": torch.float32, "int64": torch.int64, "int32": torch.int32}[spec["dtype"]]
             self.register_buffer(attr, torch.zeros(spec["shape"], dtype=dt, device=device))
             self.buf_map[name] = attr
+        self.nodes = self._fuse_layernorm(self.nodes, self.consts)
         unsupported = sorted({n["op"] for n in self.nodes if n["op"] not in _OPS})
         if unsupported:
             raise NotImplementedError(f"unsupported ONNX ops: {unsupported}")
+
+    @staticmethod
+    def _fuse_layernorm(nodes, consts):
+        """ReduceMean,Sub,Pow,ReduceMean,Add(eps),Sqrt,Div,Mul(gamma),Add(beta) -> one LayerNorm node.
+        The spelled-out form is pattern-matched by the Spyre compiler and aborts (fillLayerNormSubgraphConstAttr,
+        measured on RT-DETR AIFI); F.layer_norm is the supported form."""
+        pat = ["ReduceMean", "Sub", "Pow", "ReduceMean", "Add", "Sqrt", "Div", "Mul", "Add"]
+        out, i = [], 0
+        while i < len(nodes):
+            w = nodes[i:i + 9]
+            if [n["op"] for n in w] == pat:
+                x = w[0]["in"][0]
+                ok = (w[0]["attrs"].get("axes") in ([-1], [w[0]["attrs"].get("axes", [0])[0]]) and w[1]["in"] == [x, w[0]["out"][0]]
+                      and w[2]["in"][0] == w[1]["out"][0] and w[3]["in"] == [w[2]["out"][0]] and w[4]["in"][0] == w[3]["out"][0]
+                      and w[5]["in"] == [w[4]["out"][0]] and w[6]["in"] == [w[1]["out"][0], w[5]["out"][0]]
+                      and w[7]["in"][0] == w[6]["out"][0] and w[8]["in"][0] == w[7]["out"][0]
+                      and isinstance(consts.get(w[4]["in"][1]), float) and consts.get(w[2]["in"][1]) == 2.0)
+                if ok:
+                    out.append({"op": "LayerNormFused", "in": [x, w[7]["in"][1], w[8]["in"][1]],
+                                "attrs": {"eps": consts[w[4]["in"][1]], "axis": w[0]["attrs"]["axes"][0]}, "out": w[8]["out"]})
+                    i += 9
+                    continue
+            out.append(nodes[i]); i += 1
+        return out
 
     def forward(self, *inputs):
         env: dict = dict(zip(self.input_names, inputs))
@@ -282,7 +307,18 @@ def _matmul(x, y):
     return torch.matmul(x, y)
 
 
+def _layernorm_fused(a, at, out, cd):
+    x = a[0]
+    ax = int(at["axis"]) % x.dim()
+    last = x.dim() - 1
+    if ax != last:
+        x = x.transpose(ax, last)
+    y = F.layer_norm(x, (x.shape[-1],), a[1].reshape(-1), a[2].reshape(-1), float(at["eps"]))
+    return y.transpose(ax, last) if ax != last else y
+
+
 _OPS = {
+    "LayerNormFused": _layernorm_fused,
     "ReduceMean": _reducemean,
     "Slice": _slice,
     "Resize": _resize_nearest,
