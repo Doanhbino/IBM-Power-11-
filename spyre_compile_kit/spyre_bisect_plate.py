@@ -18,6 +18,7 @@ def main() -> None:
     ap.add_argument("--slug", default="plate_ocr_v5_enc")
     ap.add_argument("--backend", default="sendnn")
     ap.add_argument("--ops", nargs="*", default=None, help="only cut after these op types (default all)")
+    ap.add_argument("--first-only", action="store_true", help="only the first node of each op type")
     ap.add_argument("--start", type=int, default=0)
     ap.add_argument("--stop", type=int, default=10**9)
     ap.add_argument("--out", default="results_run/plate_bisect.json")
@@ -28,18 +29,28 @@ def main() -> None:
         import torch_sendnn  # noqa: F401
     kit = Path(__file__).resolve().parent
     x32 = preprocess(torch, load_plate(None))
+    if a.slug.endswith("_dec"):  # decoder inputs = encoder outputs (computed on CPU)
+        with torch.no_grad():
+            ins32 = [t.float() for t in load_kit_model(kit, "plate_ocr_v5_enc").float()(x32)]
+    else:
+        ins32 = [x32]
     full_out = None
     rows = []
     n_nodes = len(load_kit_model(kit, a.slug).nodes)
+    seen = set()
     for i in range(a.start, min(n_nodes, a.stop)):
         ref = load_kit_model(kit, a.slug).float()
         node = ref.nodes[i]
         if a.ops and node["op"] not in a.ops:
             continue
+        if a.first_only:
+            if node["op"] in seen:
+                continue
+            seen.add(node["op"])
         name = node["out"][0]
         ref.output_names = [name]
         with torch.no_grad():
-            r = ref(x32).float()
+            r = ref(*ins32).float()
         m = load_kit_model(kit, a.slug)
         m.output_names = [name]
         torch._dynamo.reset()
@@ -48,7 +59,7 @@ def main() -> None:
         try:
             t0 = time.perf_counter()
             with torch.no_grad():
-                o = comp(x32.half()).detach().cpu().float()
+                o = comp(*[t.half() for t in ins32]).detach().cpu().float()
             row["s"] = round(time.perf_counter() - t0, 1)
             row["cos"] = round(float(torch.nn.functional.cosine_similarity(o.flatten(), r.flatten(), dim=0)), 5)
             row["maxabs"] = round(float((o - r).abs().max()), 4)
