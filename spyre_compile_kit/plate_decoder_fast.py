@@ -17,8 +17,9 @@ STEPS = 13
 
 
 class FastPlateDecoder(nn.Module):
-    def __init__(self, model_dir, weights_path=None):
+    def __init__(self, model_dir, weights_path=None, tanh_impl="native"):
         super().__init__()
+        self.tanh_impl = tanh_impl   # "native" torch.tanh, or "exp": 1 - 2/(exp(2x)+1) when exp is faster than tanh on the CPU
         model_dir = Path(model_dir)
         g = json.loads((model_dir / "graph.json").read_text(encoding="utf-8"))
         N, consts = g["nodes"], g["consts"]
@@ -62,7 +63,10 @@ class FastPlateDecoder(nn.Module):
             if t:
                 q = torch.cat([c, h], 1) @ self.Wq + self.bq
             torch.add(P, q.unsqueeze(1), out=buf)
-            torch.tanh(buf, out=buf)
+            if self.tanh_impl == "exp":
+                buf.mul_(2.0).exp_().add_(1.0).reciprocal_().mul_(-2.0).add_(1.0)
+            else:
+                torch.tanh(buf, out=buf)
             w = F.softmax(buf @ self.v, dim=-1)                # [B,484]
             ctx = torch.bmm(w.unsqueeze(1), E).squeeze(1)      # [B,288]
             lg = (torch.cat([h, ctx], 1) @ self.W1 + self.b1) @ self.W2 + self.b2
@@ -82,6 +86,6 @@ class FastPlateDecoder(nn.Module):
         return classes, scores, soft
 
 
-def load_fast_decoder(kit_dir):
+def load_fast_decoder(kit_dir, tanh_impl="native"):
     mdir = Path(kit_dir) / "models" / "plate_ocr_v5_dec"
-    return FastPlateDecoder(mdir, mdir / "weights_fp16.pt").eval()
+    return FastPlateDecoder(mdir, mdir / "weights_fp16.pt", tanh_impl=tanh_impl).eval()
