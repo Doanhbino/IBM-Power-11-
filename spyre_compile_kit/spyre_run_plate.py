@@ -138,6 +138,12 @@ def main() -> None:
         if a.mode == "enc":
             ts_cpu = timed(lambda: cpu_part(*outs), a.iters)
             rep["cpu_decoder_fp32"] = stats(ts_cpu)
+            by_thr = {}
+            for nt in (1, 2, 4, 8, 16):
+                torch.set_num_threads(nt)
+                by_thr[str(nt)] = stats(timed(lambda: cpu_part(*outs), max(10, a.iters // 2)))
+            torch.set_num_threads(a.threads)
+            rep["cpu_decoder_fp32_by_threads"] = by_thr
             cl, sc, sm = cpu_part(*outs)
             e_ref = load_kit_model(kit, "plate_ocr_v5_enc").float()
             with torch.no_grad():
