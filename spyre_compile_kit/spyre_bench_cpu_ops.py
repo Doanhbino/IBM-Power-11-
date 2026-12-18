@@ -56,7 +56,7 @@ def main():
     print(json.dumps({"exp_form_tanh_max_abs_error": err}))
     from plate_decoder_fast import load_fast_decoder
     feat = torch.randn(B, 484, 1, 288) * 0.5
-    for impl in ("native", "exp"):
+    for impl in ("native", "exp", "exp2"):
         dec = load_fast_decoder(Path(__file__).resolve().parent, impl)
         with torch.no_grad():
             ms = t_ms(lambda: dec(feat), 8)

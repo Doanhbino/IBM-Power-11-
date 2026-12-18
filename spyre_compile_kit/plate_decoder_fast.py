@@ -19,7 +19,11 @@ STEPS = 13
 class FastPlateDecoder(nn.Module):
     def __init__(self, model_dir, weights_path=None, tanh_impl="native"):
         super().__init__()
-        self.tanh_impl = tanh_impl   # "native" torch.tanh, or "exp": 1 - 2/(exp(2x)+1) when exp is faster than tanh on the CPU
+        # "native" torch.tanh; "exp": tanh = 1-2/(exp(2x)+1); "exp2": same, but folded into the matvec (sum v*tanh = sum v
+        # - 2 * (1/(exp(2x)+1)) @ v) with the factor 2 absorbed into the projected features / query: 3 passes, not 6.
+        # Measured on Power11: native tanh 7.3 ns/elem vs exp 2.4 ns/elem (torch tanh is not vectorised on ppc64le).
+        self.tanh_impl = tanh_impl
+        assert tanh_impl in ("native", "exp", "exp2")
         model_dir = Path(model_dir)
         g = json.loads((model_dir / "graph.json").read_text(encoding="utf-8"))
         N, consts = g["nodes"], g["consts"]
@@ -54,20 +58,27 @@ class FastPlateDecoder(nn.Module):
     def forward(self, feat):
         B = feat.shape[0]
         E = feat.reshape(B, 484, 288)
-        P = E @ self.Wc.t()                                   # 1x1 conv as a matmul: [B,484,288]
+        k = 2.0 if self.tanh_impl == "exp2" else 1.0           # exp2 works on 2*(P+q)
+        P = E @ (self.Wc * k).t()                             # 1x1 conv as a matmul: [B,484,288]
         h, c = self.h0.expand(B, 256), self.c0.expand(B, 256)
-        q = self.q0.expand(B, 288)
+        q = self.q0.expand(B, 288) * k
+        vsum = self.v.sum()
         buf = torch.empty_like(P)
         logits = []
         for t in range(STEPS):
             if t:
-                q = torch.cat([c, h], 1) @ self.Wq + self.bq
+                q = (torch.cat([c, h], 1) @ self.Wq + self.bq) * k
             torch.add(P, q.unsqueeze(1), out=buf)
-            if self.tanh_impl == "exp":
-                buf.mul_(2.0).exp_().add_(1.0).reciprocal_().mul_(-2.0).add_(1.0)
+            if self.tanh_impl == "exp2":
+                buf.exp_().add_(1.0).reciprocal_()
+                score = vsum - 2.0 * (buf @ self.v)
             else:
-                torch.tanh(buf, out=buf)
-            w = F.softmax(buf @ self.v, dim=-1)                # [B,484]
+                if self.tanh_impl == "exp":
+                    buf.mul_(2.0).exp_().add_(1.0).reciprocal_().mul_(-2.0).add_(1.0)
+                else:
+                    torch.tanh(buf, out=buf)
+                score = buf @ self.v
+            w = F.softmax(score, dim=-1)                       # [B,484]
             ctx = torch.bmm(w.unsqueeze(1), E).squeeze(1)      # [B,288]
             lg = (torch.cat([h, ctx], 1) @ self.W1 + self.b1) @ self.W2 + self.b2
             logits.append(lg)
@@ -86,6 +97,8 @@ class FastPlateDecoder(nn.Module):
         return classes, scores, soft
 
 
-def load_fast_decoder(kit_dir, tanh_impl="native"):
+def load_fast_decoder(kit_dir, tanh_impl=None):
+    import os
+    tanh_impl = tanh_impl or os.environ.get("PLATE_DEC_TANH", "exp2")   # native | exp | exp2
     mdir = Path(kit_dir) / "models" / "plate_ocr_v5_dec"
     return FastPlateDecoder(mdir, mdir / "weights_fp16.pt", tanh_impl=tanh_impl).eval()
