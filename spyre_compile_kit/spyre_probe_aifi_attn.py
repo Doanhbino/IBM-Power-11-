@@ -83,7 +83,7 @@ def inputs():
     m.output_names = [n73["in"][0], n73["in"][1], n75["in"][1]]
     x = torch.from_numpy(np.random.default_rng(0).random((1, 3, 640, 640), dtype=np.float32))
     with torch.no_grad():
-        return [t.float() for t in m(x)]
+        return [t.float().contiguous() for t in m(x)]
 
 
 def child(name):
@@ -96,7 +96,7 @@ def child(name):
         if name == "H_scores_only":
             pr, orf = s, s[..., :D]
         comp = torch.compile(Form(name).eval(), backend="sendnn", dynamic=False)
-        p, o = comp(q.half(), kT.half(), v.half())
+        p, o = comp(q.half().contiguous(), kT.half().contiguous(), v.half().contiguous())
     p, o = p.detach().cpu().float(), o.detach().cpu().float()
     cs = lambda a, b: round(float(F.cosine_similarity(a.flatten(), b.flatten(), dim=0)), 5)
     print("RESULT " + json.dumps({"P_cos": cs(p, pr), "P_maxabs": round(float((p - pr).abs().max()), 4), "out_cos": cs(o, orf), "out_maxabs": round(float((o - orf).abs().max()), 4), "out_absmax": round(float(orf.abs().max()), 3)}))
