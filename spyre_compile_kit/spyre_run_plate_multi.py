@@ -32,7 +32,7 @@ def worker(a) -> None:
     torch.set_num_threads(a.dec_threads if a.decoder else a.enc_threads)
     if a.backend == "sendnn":
         import torch_sendnn  # noqa: F401
-    x16 = preprocess(torch, np.random.default_rng(0).integers(0, 255, (1, 64, 80, 3), dtype=np.uint8)).half()
+    x16 = preprocess(torch, np.random.default_rng(0).integers(0, 255, (a.batch, 64, 80, 3), dtype=np.uint8)).half()
     enc = load_kit_model(HERE, "plate_ocr_v5_enc")
     dec = load_kit_model(HERE, "plate_ocr_v5_dec").float() if a.decoder else None
     box = {}
@@ -73,7 +73,7 @@ def worker(a) -> None:
         if time.time() > t_end:
             break
         lat.append((t1 - t0) * 1000)
-    (d / f"res_{a.tag}.json").write_text(json.dumps({"card": a.card, "n": len(lat), "lat_ms": lat}))
+    (d / f"res_{a.tag}.json").write_text(json.dumps({"card": a.card, "n": len(lat) * a.batch, "lat_ms": lat}))
 
 
 def run_config(a, cards: list[str]) -> dict:
@@ -82,7 +82,7 @@ def run_config(a, cards: list[str]) -> dict:
     for i, bdf in enumerate(cards):
         cmd = (f"cd {HERE} && " + ("" if a.no_env else f"source spyre_env.sh {bdf} >/dev/null && ") +
                f"exec python3 spyre_run_plate_multi.py --worker --card {bdf} --tag {i} --sync {sync} "
-               f"--seconds {a.seconds} --warmup {a.warmup} --backend {a.backend} --dec-threads {a.dec_threads} --enc-threads {a.enc_threads} --compile-retries {a.compile_retries}"
+               f"--seconds {a.seconds} --warmup {a.warmup} --backend {a.backend} --dec-threads {a.dec_threads} --enc-threads {a.enc_threads} --compile-retries {a.compile_retries} --batch {a.batch}"
                + (" --decoder" if a.decoder else ""))
         procs.append(subprocess.Popen(["bash", "-c", cmd], stdout=subprocess.DEVNULL, stderr=open(sync / f"err_{i}.txt", "w")))
         time.sleep(a.stagger)
@@ -113,11 +113,11 @@ def run_config(a, cards: list[str]) -> dict:
         pps = r["n"] / a.seconds
         total += pps
         per.append({"card": r["card"], "n": r["n"], "plates_per_s": round(pps, 1),
-                    "p50_ms": round(statistics.median(lat), 2) if lat else None,
-                    "p95_ms": round(lat[int(0.95 * (len(lat) - 1))], 2) if lat else None})
+                    "call_p50_ms": round(statistics.median(lat), 2) if lat else None,
+                    "call_p95_ms": round(lat[int(0.95 * (len(lat) - 1))], 2) if lat else None})
     retries = {cards[i]: int((sync / f"ready_{i}").read_text()) - 1 for i in range(len(cards))
                if (sync / f"ready_{i}").exists() and int((sync / f"ready_{i}").read_text()) > 1}
-    return {"cards": len(cards), "decoder_on_cpu": a.decoder, "total_plates_per_s": round(total, 1),
+    return {"cards": len(cards), "batch": a.batch, "decoder_on_cpu": a.decoder, "total_plates_per_s": round(total, 1),
             "compile_retries": retries, "per_card": per}
 
 
@@ -134,6 +134,7 @@ def main() -> None:
     ap.add_argument("--enc-threads", type=int, default=2, help="torch threads per worker without --decoder")
     ap.add_argument("--backend", default="sendnn")
     ap.add_argument("--no-env", action="store_true", help="do not source spyre_env.sh (local eager test)")
+    ap.add_argument("--batch", type=int, default=1, help="plates per call: encoder on card and CPU decoder both batched")
     ap.add_argument("--compile-retries", type=int, default=3)
     ap.add_argument("--stagger", type=float, default=2.0, help="seconds between worker launches (compile storms)")
     ap.add_argument("--ready-timeout", type=float, default=900)
