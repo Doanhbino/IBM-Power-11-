@@ -88,7 +88,11 @@ def decoder_proc(idx, a, q, ready, go, stop, res_q):
     import torch
     from spyre_run_plate import load_kit_model
     torch.set_num_threads(a.dec_threads)
-    dec = load_kit_model(HERE, "plate_ocr_v5_dec").float()
+    if a.dec_impl == "fast":
+        from plate_decoder_fast import load_fast_decoder
+        dec = load_fast_decoder(HERE)
+    else:
+        dec = load_kit_model(HERE, "plate_ocr_v5_dec").float()
     with torch.no_grad():
         dec(torch.zeros(a.batch, 484, 1, 288))
     ready.put(1)
@@ -113,6 +117,7 @@ def main():
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--dec-procs", type=int, default=12)
     ap.add_argument("--dec-threads", type=int, default=1)
+    ap.add_argument("--dec-impl", choices=["fast", "graph"], default="fast", help="fast = plate_decoder_fast.py, graph = ONNX interpreter")
     ap.add_argument("--enc-threads", type=int, default=1)
     ap.add_argument("--queue", type=int, default=0, help="queue slots (default 2 x decoder processes)")
     ap.add_argument("--ready-timeout", type=float, default=420.0)
@@ -165,7 +170,7 @@ def main():
     decoded = sum(n for r in dec for (t, n) in r[2] if t0 <= t <= t1)
     produced = sum(r[2] for r in enc)
     blocked = sum(r[3] for r in enc) / max(1e-9, a.cards * (t1 - t0))
-    rep = {"cards": a.cards, "batch": a.batch, "dec_procs": a.dec_procs, "dec_threads": a.dec_threads,
+    rep = {"cards": a.cards, "batch": a.batch, "dec_procs": a.dec_procs, "dec_threads": a.dec_threads, "dec_impl": a.dec_impl,
            "queue": a.queue or 2 * a.dec_procs, "decoded_plates_per_s": round(decoded / (t1 - t0), 1),
            "encoded_plates_per_s": round(produced / (t1 - t0), 1),
            "encoder_blocked_fraction": round(blocked, 2)}

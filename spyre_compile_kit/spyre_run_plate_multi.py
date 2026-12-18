@@ -40,7 +40,11 @@ def worker(a) -> None:
         import torch_sendnn  # noqa: F401
     x16 = preprocess(torch, np.random.default_rng(0).integers(0, 255, (a.batch, 64, 80, 3), dtype=np.uint8)).half()
     enc = load_kit_model(HERE, "plate_ocr_v5_enc")
-    dec = load_kit_model(HERE, "plate_ocr_v5_dec").float() if a.decoder else None
+    if a.decoder and a.dec_impl == "fast":
+        from plate_decoder_fast import load_fast_decoder
+        dec = load_fast_decoder(HERE)
+    else:
+        dec = load_kit_model(HERE, "plate_ocr_v5_dec").float() if a.decoder else None
     box = {}
 
     def once():
@@ -88,7 +92,7 @@ def run_config(a, cards: list[str]) -> dict:
     for i, bdf in enumerate(cards):
         cmd = (f"cd {HERE} && " + ("" if a.no_env else f"source spyre_env.sh {bdf} >/dev/null && ") +
                f"exec python3 spyre_run_plate_multi.py --worker --card {bdf} --tag {i} --sync {sync} "
-               f"--seconds {a.seconds} --warmup {a.warmup} --backend {a.backend} --dec-threads {a.dec_threads} --enc-threads {a.enc_threads} --compile-retries {a.compile_retries} --batch {a.batch}"
+               f"--seconds {a.seconds} --warmup {a.warmup} --backend {a.backend} --dec-threads {a.dec_threads} --enc-threads {a.enc_threads} --compile-retries {a.compile_retries} --batch {a.batch} --dec-impl {a.dec_impl}"
                + (" --decoder" if a.decoder else ""))
         procs.append(subprocess.Popen(["bash", "-c", cmd], stdout=subprocess.DEVNULL, stderr=open(sync / f"err_{i}.txt", "w")))
         time.sleep(a.stagger)
@@ -140,6 +144,7 @@ def main() -> None:
     ap.add_argument("--enc-threads", type=int, default=2, help="torch threads per worker without --decoder")
     ap.add_argument("--backend", default="sendnn")
     ap.add_argument("--no-env", action="store_true", help="do not source spyre_env.sh (local eager test)")
+    ap.add_argument("--dec-impl", choices=["fast", "graph"], default="fast")
     ap.add_argument("--batch", type=int, default=1, help="plates per call: encoder on card and CPU decoder both batched")
     ap.add_argument("--compile-retries", type=int, default=3)
     ap.add_argument("--stagger", type=float, default=2.0, help="seconds between worker launches (compile storms)")

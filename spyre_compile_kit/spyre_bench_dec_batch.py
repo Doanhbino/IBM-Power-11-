@@ -21,18 +21,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--batches", type=int, nargs="+", default=[1, 4, 8, 16, 32])
     ap.add_argument("--threads", type=int, nargs="+", default=[1, 2, 4, 8])
+    ap.add_argument("--impl", choices=["fast", "graph"], default="fast")
     ap.add_argument("--iters", type=int, default=15)
     ap.add_argument("--out", default="results_run/plate_dec_batch.json")
     a = ap.parse_args()
     import torch
     kit = Path(__file__).resolve().parent
     enc = load_kit_model(kit, "plate_ocr_v5_enc").float()
-    dec = load_kit_model(kit, "plate_ocr_v5_dec").float()
+    from plate_decoder_fast import load_fast_decoder
+    dec = load_fast_decoder(kit) if a.impl == "fast" else load_kit_model(kit, "plate_ocr_v5_dec").float()
+    ref_dec = load_kit_model(kit, "plate_ocr_v5_dec").float()
     nmax = max(a.batches)
     imgs = np.random.default_rng(0).integers(0, 255, (nmax, 64, 80, 3), dtype=np.uint8)
     with torch.no_grad():
         feats = torch.cat([enc(preprocess(torch, imgs[i:i + 1]))[0] for i in range(nmax)], 0)  # [nmax,484,1,288]
-        singles = [dec(feats[i:i + 1])[0].reshape(-1).numpy() for i in range(nmax)]
+        singles = [ref_dec(feats[i:i + 1])[0].reshape(-1).numpy() for i in range(nmax)]
     rows = []
     for b in a.batches:
         with torch.no_grad():
@@ -49,7 +52,7 @@ def main():
                     dec(feats[:b])
                     ts.append((time.perf_counter() - t0) * 1000)
             p50 = statistics.median(ts)
-            row = {"batch": b, "threads": nt, "classes_equal_to_singles": bool(same), "p50_ms": round(p50, 2),
+            row = {"impl": a.impl, "batch": b, "threads": nt, "classes_equal_to_graph": bool(same), "p50_ms": round(p50, 2),
                    "ms_per_plate": round(p50 / b, 2), "plates_per_s": round(b / p50 * 1000, 1),
                    "core_ms_per_plate": round(p50 * nt / b, 2)}
             print(json.dumps(row), flush=True)
