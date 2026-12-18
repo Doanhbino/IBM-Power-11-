@@ -139,6 +139,12 @@ def _gemm(a, at, out, cd):
 def _reshape(a, at, out, cd):
     x, shape = a[0], _ints(a[1])
     shape = [x.shape[i] if s == 0 else s for i, s in enumerate(shape)]
+    if shape[0] == 1 and -1 not in shape:
+        prod = 1
+        for d in shape:
+            prod *= d
+        if x.numel() != prod:  # batch dim baked as 1 in the ONNX (traced at batch 1): let it follow the input batch
+            shape[0] = -1
     return x.reshape(shape)
 
 
@@ -224,6 +230,15 @@ def _gather(a, at, out, cd):
     return flat.reshape(shape)
 
 
+def _concat(a, axis):
+    # batch-1 constants (initial LSTM state, start token) are concatenated with batch-B tensors: expand them.
+    ax = axis % a[0].dim()
+    if len({t.shape[0] for t in a}) > 1 and ax != 0:
+        bsz = max(t.shape[0] for t in a)
+        a = [t.expand(bsz, *t.shape[1:]) if t.shape[0] == 1 else t for t in a]
+    return torch.cat(a, dim=ax)
+
+
 _OPS = {
     "Conv": _conv,
     "Relu": lambda a, at, o, cd: F.relu(a[0]),
@@ -233,7 +248,7 @@ _OPS = {
     "MaxPool": _maxpool,
     "AveragePool": _avgpool,
     "GlobalMaxPool": lambda a, at, o, cd: a[0].amax(dim=tuple(range(2, a[0].dim())), keepdim=True),
-    "Concat": lambda a, at, o, cd: torch.cat(a, dim=int(at["axis"])),
+    "Concat": lambda a, at, o, cd: _concat(a, int(at["axis"])),
     "Transpose": lambda a, at, o, cd: a[0].permute(*at["perm"]),
     "Reshape": _reshape,
     "Add": lambda a, at, o, cd: a[0] + a[1],
