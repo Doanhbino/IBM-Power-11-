@@ -8029,6 +8029,62 @@
           1
         ]
       }
+    },
+    {
+      "slug": "plate_yolov5n_640",
+      "class_name": "YoloV5",
+      "group": "Plate / helmet detector (YOLOv5n, 3 classes)",
+      "source_pt": "plate.pt",
+      "note": "YOLOv5 plate.pt, nc=3 {0: 'plate', 1: 'helmet', 2: 'no_helmet'}, BN folded; outputs are the 3 raw Detect convs (CPU decode: yolov5_decode.py)",
+      "inputs": [
+        {
+          "name": "images",
+          "arg": "x",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "head0",
+          "shape": [
+            1,
+            24,
+            80,
+            80
+          ],
+          "dtype": "float16"
+        },
+        {
+          "name": "head1",
+          "shape": [
+            1,
+            24,
+            40,
+            40
+          ],
+          "dtype": "float16"
+        },
+        {
+          "name": "head2",
+          "shape": [
+            1,
+            24,
+            20,
+            20
+          ],
+          "dtype": "float16"
+        }
+      ],
+      "emitted_layer_count": 25,
+      "params": 1763224,
+      "weight_fp16_mb": 3.36,
+      "fits_spyre_64mb_l3_scratchpad": true
     }
   ]
 }
