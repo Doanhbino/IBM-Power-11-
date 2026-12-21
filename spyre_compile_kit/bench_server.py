@@ -742,7 +742,7 @@ def main() -> None:
 
         def feed(batch):
             now = time.time()
-            for r in batch:
+            for r in sorted(batch, key=lambda x: (x[0], x[2])):          # per camera in capture order (pool results arrive shuffled)
                 cam, boxes = r[0], (r[7] if len(r) > 7 else None)
                 if boxes is None and a.mock_dets:
                     fi = aux["frame_idx"][cam] = aux["frame_idx"].get(cam, 0) + 1

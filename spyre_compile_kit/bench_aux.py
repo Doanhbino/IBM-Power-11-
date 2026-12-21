@@ -60,7 +60,7 @@ class Cascade:
     def __init__(self, a, detector: str):
         self.a, self.detector = a, detector
         self.tracks: dict = {}
-        self.stats = {"vehicle_tracks": 0, "plate_jobs": 0, "person_tracks": 0, "face_jobs": 0}
+        self.stats = {"frames": 0, "vehicle_dets": 0, "vehicle_tracks": 0, "plate_jobs": 0, "person_tracks": 0, "face_jobs": 0}
 
     def reset(self):
         self.tracks = {}
@@ -95,8 +95,10 @@ class Cascade:
     def update(self, cam: int, ncams: int, boxes: list) -> dict:
         """-> {'plate': [box,...], 'face': [box,...] or [None]} jobs triggered by this frame."""
         a, out = self.a, {"plate": [], "face": []}
+        self.stats["frames"] += 1
         if "plate" in a.aux or "ocr" in a.aux:
             veh = [b for b in boxes if b[0] in VEHICLE[self.detector]]
+            self.stats["vehicle_dets"] += len(veh)
             out["plate"] = self._match(("v", cam), veh, a.plate_min_px, a.plate_attempts, a.plate_retry_frames)
             self.stats["plate_jobs"] += len(out["plate"])
         if "face" in a.aux and cam < int(np.ceil(a.face_cams_frac * ncams)):
@@ -145,21 +147,39 @@ def _load_spyre(torch, slug: str, backend: str, x16):
             time.sleep(3)
 
 
+def fast_letterbox(img: np.ndarray, size: int, pad: int = 114) -> np.ndarray:
+    """uint8 [H,W,3] -> float32 [1,3,size,size] 0..1 (PIL bilinear resize + centred padding). The kit's numpy letterbox costs ~36 ms
+    for a small crop, which would make the benchmark itself the bottleneck; a real system resizes in C++/ffmpeg (<=2 ms)."""
+    from PIL import Image
+    h, w = img.shape[:2]
+    r = min(size / h, size / w)
+    nh, nw = max(int(round(h * r)), 1), max(int(round(w * r)), 1)
+    im = Image.fromarray(img).resize((nw, nh), Image.BILINEAR)
+    canvas = np.full((size, size, 3), pad, dtype=np.uint8)
+    top, left = (size - nh) // 2, (size - nw) // 2
+    canvas[top:top + nh, left:left + nw] = np.asarray(im)
+    return np.ascontiguousarray(canvas.transpose(2, 0, 1)[None].astype(np.float32) * np.float32(1.0 / 255.0))
+
+
 def _to_list(out) -> list:
     return list(out) if isinstance(out, (tuple, list)) else [out]
 
 
-def _sample_image(a, names: tuple) -> np.ndarray:
-    """A real RGB frame letterboxed to 640 (uint8) from the first existing dir of `names`, else grey noise."""
-    from spyre_run_yolo11m_cut import letterbox, load_image
+def _sample_list(names: tuple, n: int) -> list:
+    """Up to n real RGB frames (letterboxed to 640, uint8) spread over the first existing dir of `names`; else one noise frame."""
+    from spyre_run_yolo11m_cut import load_image
     for d in names:
         p = HERE / d
         if p.is_dir():
             fs = sorted(x for x in p.iterdir() if x.suffix.lower() in (".jpg", ".jpeg", ".png"))
             if fs:
-                img = load_image(str(fs[len(fs) // 2]))
-                return (letterbox(img, SIZE)[0].transpose(1, 2, 0) * 255.0).astype(np.uint8)
-    return np.random.default_rng(0).integers(0, 255, (SIZE, SIZE, 3), dtype=np.uint8)
+                pick = [fs[int(i * len(fs) / n)] for i in range(min(n, len(fs)))]
+                return [(fast_letterbox(load_image(str(f)), SIZE)[0].transpose(1, 2, 0) * 255.0).astype(np.uint8) for f in pick]
+    return [np.random.default_rng(0).integers(0, 255, (SIZE, SIZE, 3), dtype=np.uint8)]
+
+
+def _sample_image(a, names: tuple) -> np.ndarray:
+    return _sample_list(names, 3)[1 % len(_sample_list(names, 3))]
 
 
 def aux_proc(kind: str, a, env: dict, in_q, next_q, res_q, ready, stop, busy, bi: int):
@@ -187,7 +207,7 @@ def aux_proc(kind: str, a, env: dict, in_q, next_q, res_q, ready, stop, busy, bi
         cfg = load_decode_cfg(HERE / "models" / "plate_yolov5n_640")
         psz = cfg["imgsz"]
         if not mock:
-            comp = _load_spyre(torch, "plate_yolov5n_640", a.backend, torch.from_numpy(letterbox(sample, psz)).half().contiguous())
+            comp = _load_spyre(torch, "plate_yolov5n_640", a.backend, torch.from_numpy(fast_letterbox(sample, psz)).half().contiguous())
     elif kind == "ocr":
         ocr_imgs = np.random.default_rng(1).integers(0, 255, (batch_n, 64, 80, 3), dtype=np.uint8)
         if not mock:
@@ -200,7 +220,16 @@ def aux_proc(kind: str, a, env: dict, in_q, next_q, res_q, ready, stop, busy, bi
         import scrfd_decode
         fsz = a.scrfd_size
         if not mock:
-            comp = _load_spyre(torch, f"scrfd_10g_spyre_cut_{fsz}", a.backend, torch.from_numpy(letterbox(sample, fsz)).half().contiguous())
+            comp = _load_spyre(torch, f"scrfd_10g_spyre_cut_{fsz}", a.backend, torch.from_numpy(fast_letterbox(sample, fsz)).half().contiguous())
+            best, bn = sample, -1                      # use the candidate frame with most faces: the workload (faces -> aroface jobs) is real
+            for im in _sample_list(("frames_thinklabs", "frames_hoangduc"), 10):
+                with torch.no_grad():
+                    hh = [t.detach().to("cpu").float().numpy() for t in _to_list(comp(torch.from_numpy(fast_letterbox(im, fsz)).half().contiguous()))]
+                n_ = len(postprocess(scrfd_decode.to_cxcywh_score(*scrfd_decode.decode_heads(hh)[:2]), a.conf_face, a.iou))
+                if n_ > bn:
+                    best, bn = im, n_
+            sample = best
+            print(f"aux face: sample frame has {bn} face(s) at conf {a.conf_face} (aroface jobs = faces x {a.aro_per_face_frame} per frame)", flush=True)
     else:
         aro_x = np.random.default_rng(2).standard_normal((batch_n, 3, 112, 112)).astype(np.float32)
         if not mock:
@@ -237,7 +266,7 @@ def aux_proc(kind: str, a, env: dict, in_q, next_q, res_q, ready, stop, busy, bi
                 crop = sample[max(y1 - my, 0):min(y2 + my, SIZE), max(x1 - mx, 0):min(x2 + mx, SIZE)]
                 if crop.shape[0] < 8 or crop.shape[1] < 8:
                     crop = sample[100:260, 100:360]
-                x = np.ascontiguousarray(letterbox(crop, psz))
+                x = fast_letterbox(crop, psz)
                 t0 = time.time()
                 with torch.no_grad():
                     heads = [t.detach().to("cpu").float().numpy() for t in _to_list(comp(torch.from_numpy(x).half().contiguous()))]
@@ -262,7 +291,7 @@ def aux_proc(kind: str, a, env: dict, in_q, next_q, res_q, ready, stop, busy, bi
             if mock:
                 time.sleep(a.mock_device_ms / 1000.0); nface = 2
             else:
-                x = np.ascontiguousarray(letterbox(sample, fsz))
+                x = fast_letterbox(sample, fsz)
                 t0 = time.time()
                 with torch.no_grad():
                     heads = [t.detach().to("cpu").float().numpy() for t in _to_list(comp(torch.from_numpy(x).half().contiguous()))]
