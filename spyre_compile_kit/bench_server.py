@@ -52,6 +52,14 @@ def card_env(bdf: str) -> dict:
     return dict(kv.split("=", 1) for kv in out.split("\0") if "=" in kv)
 
 
+def ffmpeg_env(a) -> dict:
+    """Environment for ffmpeg only (LD_LIBRARY_PATH for an ffmpeg that lives outside the system, e.g. a conda one)."""
+    env = dict(os.environ)
+    if a.ffmpeg_libs:
+        env["LD_LIBRARY_PATH"] = a.ffmpeg_libs + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+    return env
+
+
 def pct(v, q: float) -> float:
     s = sorted(v)
     return s[min(len(s) - 1, int(round(q / 100 * (len(s) - 1))))] if s else float("nan")
@@ -66,11 +74,11 @@ def camera_proc(cam: int, card: int, a, video: str | None, frames_dir: str | Non
     try:
         if video:
             vf = (f"fps={a.fps},scale={SIZE}:-2:flags=bilinear,pad={SIZE}:{SIZE}:(ow-iw)/2:(oh-ih)/2:color=0x727272")
-            cmd = ["ffmpeg", "-v", "error", "-nostdin", "-re", "-stream_loop", "-1"]
+            cmd = [a.ffmpeg, "-v", "error", "-nostdin", "-re", "-stream_loop", "-1"]
             if offset_s > 0:
                 cmd += ["-ss", f"{offset_s:.2f}"]
             cmd += ["-threads", str(a.ff_threads), "-i", video, "-vf", vf, "-an", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0, env=ffmpeg_env(a))
             ffpids[cam] = proc.pid
             buf = bytearray(FRAME_BYTES)
             mv = memoryview(buf)
@@ -371,6 +379,8 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--video", help="looping video file used by every simulated camera (use real 4MP H.265 footage)")
+    ap.add_argument("--ffmpeg", default="ffmpeg", help="ffmpeg binary (must be able to decode the video's codec)")
+    ap.add_argument("--ffmpeg-libs", default=None, help="LD_LIBRARY_PATH for that ffmpeg (set only for ffmpeg processes)")
     ap.add_argument("--source", choices=["ffmpeg", "frames"], default=None)
     ap.add_argument("--frames", default=None, help="dir of images for --source frames (decode cost is then NOT measured)")
     ap.add_argument("--preload", type=int, default=30)
@@ -402,13 +412,19 @@ def main() -> None:
     if a.source == "ffmpeg":
         if not a.video or not Path(a.video).is_file():
             raise SystemExit("--video file required for --source ffmpeg")
-        if not shutil.which("ffmpeg"):
-            raise SystemExit("ffmpeg not found here; use --source frames --frames DIR (decode cost then not measured) or run on the host")
+        if not shutil.which(a.ffmpeg):
+            raise SystemExit("ffmpeg not found here; use --source frames --frames DIR (decode cost then not measured) or --ffmpeg PATH")
+        # pre-flight: this ffmpeg must really decode this file (Red Hat's ffmpeg-free has no H.264/H.265 decoder)
+        pf = subprocess.run([a.ffmpeg, "-v", "error", "-nostdin", "-i", a.video, "-frames:v", "5", "-f", "null", "-"],
+                            capture_output=True, text=True, env=ffmpeg_env(a))
+        if pf.returncode != 0 or pf.stderr.strip():
+            raise SystemExit("ffmpeg cannot decode the video:\n" + (pf.stderr.strip() or f"exit code {pf.returncode}")[-800:] +
+                             "\n-> use an ffmpeg with the codec: --ffmpeg PATH [--ffmpeg-libs DIR], or --source frames")
     elif not a.frames:
         raise SystemExit("--frames DIR required for --source frames")
     video_dur = 0.0
-    if video and shutil.which("ffprobe"):
-        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video], capture_output=True, text=True)
+    if video and shutil.which(a.ffmpeg.replace("ffmpeg", "ffprobe")):
+        r = subprocess.run([a.ffmpeg.replace("ffmpeg", "ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video], capture_output=True, text=True)
         try:
             video_dur = float(r.stdout.strip())
         except ValueError:
