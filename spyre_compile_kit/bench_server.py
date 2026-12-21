@@ -180,7 +180,7 @@ def worker_proc(idx: int, env: dict, a, shm_name: str, free_q, job_q, res_q, rea
             raise SystemExit("--detector rtdetr needs onnxruntime in this Python (decoder runs on the CPU)")
         from spyre_run_rtdetr import FEATS, SLUG, dets as rt_dets
         so = ort.SessionOptions(); so.intra_op_num_threads = a.dec_threads; so.inter_op_num_threads = 1
-        dec_sess = ort.InferenceSession(str(HERE / "models" / SLUG / "decoder_cut.onnx"), so, providers=["CPUExecutionProvider"])
+        dec_sess = ort.InferenceSession(str(HERE / "models" / SLUG / a.decoder_onnx), so, providers=["CPUExecutionProvider"])
         def post(feats):
             logits, boxes = dec_sess.run(None, dict(zip(FEATS, feats)))
             return rt_dets(logits, boxes, a.conf)
@@ -287,7 +287,7 @@ def decoder_proc(didx: int, a, feat_shm_names, feat_free_qs, dec_q, res_q, ready
     import onnxruntime as ort
     from spyre_run_rtdetr import FEATS, SLUG, dets as rt_dets
     so = ort.SessionOptions(); so.intra_op_num_threads = a.dec_threads; so.inter_op_num_threads = 1
-    sess = ort.InferenceSession(str(HERE / "models" / SLUG / "decoder_cut.onnx"), so, providers=["CPUExecutionProvider"])
+    sess = ort.InferenceSession(str(HERE / "models" / SLUG / a.decoder_onnx), so, providers=["CPUExecutionProvider"])
     shms = [shared_memory.SharedMemory(name=n) for n in feat_shm_names]
     views = [feat_views(sh.buf, a.feat_slots) for sh in shms]
     rng = np.random.default_rng(100 + didx)
@@ -536,6 +536,7 @@ def main() -> None:
     ap.add_argument("--video", help="looping video file used by every simulated camera (use real 4MP H.265 footage)")
     ap.add_argument("--detector", choices=["yolo11m", "rtdetr"], default="yolo11m",
                     help="rtdetr: encoder on Spyre (A, CPU AIFI, C) + decoder on CPU (onnxruntime needed in this Python)")
+    ap.add_argument("--decoder-onnx", default="decoder_cut.onnx", help="decoder file under models/rtdetrv2_r18_enc3 (e.g. decoder_cut_q300_r.onnx = enc_bbox_head after TopK, exact)")
     ap.add_argument("--dec-procs", type=int, default=0,
                     help="rtdetr: CPU decoder pool size (0 = decode inline in each card worker, serialises card and decoder)")
     ap.add_argument("--feat-slots", type=int, default=4, help="rtdetr pool: feature-map slots per card (8.6 MB each, shared memory)")
