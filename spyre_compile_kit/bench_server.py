@@ -35,6 +35,12 @@ import time
 from multiprocessing import shared_memory
 from pathlib import Path
 
+# Optional extra site-packages (e.g. a host venv mounted read-only that holds onnxruntime). It is APPENDED, so the
+# container's own numpy/torch keep priority; only modules missing from the container (onnxruntime) are taken from it.
+for _p in filter(None, os.environ.get("ORT_SITE", "").split(os.pathsep)):
+    if _p not in sys.path:
+        sys.path.append(_p)
+
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
