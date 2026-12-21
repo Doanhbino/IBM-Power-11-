@@ -77,6 +77,8 @@ def camera_proc(cam: int, card: int, a, video: str | None, frames_dir: str | Non
             cmd = [a.ffmpeg, "-v", "error", "-nostdin", "-re", "-stream_loop", "-1"]
             if offset_s > 0:
                 cmd += ["-ss", f"{offset_s:.2f}"]
+            if a.ff_filter_threads:
+                cmd += ["-filter_threads", str(a.ff_filter_threads), "-filter_complex_threads", str(a.ff_filter_threads)]
             cmd += ["-threads", str(a.ff_threads), "-i", video, "-vf", vf, "-an", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0, env=ffmpeg_env(a))
             ffpids[cam] = proc.pid
@@ -237,6 +239,37 @@ def proc_ticks(pids) -> int:
     return t
 
 
+def read_purr() -> int | None:
+    """Sum of PURR over all CPUs from /proc/ppc64/lparcfg (PowerVM): delta / timebase = physical cores consumed."""
+    try:
+        for line in Path("/proc/ppc64/lparcfg").read_text().splitlines():
+            if line.startswith("purr="):
+                return int(line.split("=")[1])
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def lpar_info() -> dict:
+    out = {}
+    try:
+        for line in Path("/proc/ppc64/lparcfg").read_text().splitlines():
+            k, _, v = line.partition("=")
+            if k in ("partition_entitled_capacity", "partition_max_entitled_capacity", "capacity_weight", "shared_processor_mode",
+                     "capped", "pool_capacity", "system_active_processors", "partition_active_processors", "DesEntCap"):
+                out[k] = v
+    except OSError:
+        pass
+    try:
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("timebase"):
+                out["timebase"] = int(line.split(":")[1])
+                break
+    except OSError:
+        pass
+    return out
+
+
 def meminfo() -> dict:
     m = {}
     for line in Path("/proc/meminfo").read_text().splitlines():
@@ -258,7 +291,8 @@ class Sampler(threading.Thread):
             ct = {g: proc_ticks(p()) for g, p in self.groups.items()}
             dt = max(now - t_prev, 1e-6)
             busy = {c: 1 - (cur[c][1] - prev[c][1]) / max(cur[c][0] - prev[c][0], 1) for c in cur if c in prev}
-            self.samples.append({"t": now, "cpu_busy": busy,
+            purr = read_purr()
+            self.samples.append({"t": now, "purr": purr, "cpu_busy": busy,
                                  "group_cores": {g: (ct[g] - pt[g]) / TICKS / dt for g in ct},
                                  "mem_avail_kb": meminfo()["MemAvailable"]})
             prev, pt, t_prev = cur, ct, now
@@ -338,6 +372,10 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
         numa[f"node{node}"] = round(100 * statistics.fmean(sum(x["cpu_busy"].get(c, 0) for c in cpus) / max(len(cpus), 1) for x in s), 1) if s else None
     groups_cores = {g: round(statistics.fmean(x["group_cores"][g] for x in s), 2) for g in groups} if s else {}
     mem0, mem1 = (s[0]["mem_avail_kb"], s[-1]["mem_avail_kb"]) if s else (0, 0)
+    lp = lpar_info()
+    physc = None
+    if s and lp.get("timebase") and all(x["purr"] is not None for x in s) and len(s) > 1:
+        physc = round((s[-1]["purr"] - s[0]["purr"]) / (s[-1]["t"] - s[0]["t"]) / lp["timebase"], 2)
     cams_ok = sum(1 for c in per_cam if c["ok"])
     capture_short = [c["cam"] for c in per_cam if c["capture_fps"] < 0.97 * a.fps]
     tot_fps = len(rs) / dur
@@ -354,6 +392,7 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
                 "busy_logical_cpus_mean": round(statistics.fmean(tot_busy), 2) if s else None,
                 "busy_logical_cpus_max": round(max(tot_busy), 2) if s else None,
                 "busy_pct_of_all": round(100 * statistics.fmean(tot_busy) / max(ncpu, 1), 1) if s else None,
+                "physical_cores_consumed_from_purr": physc, "lpar": lp,
                 "per_numa_busy_pct": numa, "cores_by_group": groups_cores,
                 "note": "cores = CPU-seconds per second (logical CPUs; with SMT8, physical cores needed are lower)"},
         "ram_available_change_mb": round((mem1 - mem0) / 1024, 1),
@@ -366,6 +405,7 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
           f"drops {res['queue_drops_total']}, decoder-short cams {len(capture_short)}", flush=True)
     if res["latency_ms"]:
         print(f"  e2e latency ms p50/p95/p99 = {res['latency_ms']['p50']}/{res['latency_ms']['p95']}/{res['latency_ms']['p99']}  stages {stage}", flush=True)
+    print(f"  physical cores consumed (PURR): {physc}  (lpar: entitled={lp.get('partition_entitled_capacity')} active_cpus={lp.get('partition_active_processors')})", flush=True)
     print(f"  cpu busy {res['cpu']['busy_logical_cpus_mean']} of {ncpu} logical CPUs ({res['cpu']['busy_pct_of_all']}%), "
           f"groups {groups_cores}, numa {numa}", flush=True)
     print("  cards fps/busy%: " + "  ".join(f"{c['fps']}/{c['device_busy_pct']}" for c in per_card), flush=True)
@@ -393,6 +433,7 @@ def main() -> None:
     ap.add_argument("--max-drop", type=float, default=0.05, help="allowed fraction of frames not processed")
     ap.add_argument("--slots", type=int, default=8, help="frames buffered per card (shared memory; podman needs --shm-size>=1g for 8 cards)")
     ap.add_argument("--ff-threads", type=int, default=1, help="ffmpeg decoder threads per camera")
+    ap.add_argument("--ff-filter-threads", type=int, default=0, help="ffmpeg filter threads per camera (0 = ffmpeg default)")
     ap.add_argument("--threads", type=int, default=2, help="torch/BLAS threads per card worker")
     ap.add_argument("--extra-cpu-ms", type=float, default=0.0, help="busy CPU per frame emulating tracking/business logic")
     ap.add_argument("--stagger", type=float, default=1.7, help="seconds of start-offset between cameras (decorrelates bursts)")
