@@ -33,6 +33,8 @@ from spyre_run_yolo11m_cut import iou_one_to_many, letterbox, load_image, postpr
 from yolo11m_head_decode import decode_heads as yolo_decode  # noqa: E402
 import scrfd_decode  # noqa: E402
 
+# Class order of yolo11m_traffic (read from the .pt checkpoint `names`: Car, Motorcycle, Primitive_Vehicle, person)
+YOLO_CLASSES = ["Car", "Motorcycle", "Primitive_Vehicle", "person"]
 IMG_EXT = {".jpg", ".jpeg", ".png", ".bmp"}
 
 
@@ -133,6 +135,7 @@ def validate_detector(torch, a, files: list[Path], kind: str) -> tuple[dict, lis
     cos_min, cos_sum, cos_n = {}, {}, {}
     hit_s = tot_s = hit_c = tot_c = 0
     worst, faces = [], []
+    per_cls: dict = {}   # class id -> [cpu_n, spyre_n, cpu_found_in_spyre, spyre_found_in_cpu]
     t_start = time.time()
     for k, (f, img) in enumerate(zip(files, imgs)):
         if k % 10 == 0:
@@ -149,6 +152,12 @@ def validate_detector(torch, a, files: list[Path], kind: str) -> tuple[dict, lis
         h1, t1 = match_stats(det_s, det_r, by_class=(kind == "yolo11m"))
         h2, t2 = match_stats(det_r, det_s, by_class=(kind == "yolo11m"))
         hit_s += h1; tot_s += t1; hit_c += h2; tot_c += t2
+        if kind == "yolo11m":
+            for c in set(det_r[:, 5].astype(int)) | set(det_s[:, 5].astype(int)):
+                dr, ds = det_r[det_r[:, 5] == c], det_s[det_s[:, 5] == c]
+                row = per_cls.setdefault(int(c), [0, 0, 0, 0])
+                row[0] += len(dr); row[1] += len(ds)
+                row[2] += match_stats(dr, ds)[0]; row[3] += match_stats(ds, dr)[0]
         worst.append({"image": f.name, "n_cpu": int(t2), "n_spyre": int(t1), "cpu_found_in_spyre": h2,
                       "min_head_cos": round(min(cosine(r, s) for r, s in zip(r_heads, s_heads)), 6)})
         if kind == "scrfd":
@@ -166,6 +175,12 @@ def validate_detector(torch, a, files: list[Path], kind: str) -> tuple[dict, lis
                        "spyre_found_in_cpu": round(hit_s / tot_s, 4) if tot_s else None},
         "worst_images": worst[:5],
     }
+    if per_cls:
+        rep["per_class"] = {(YOLO_CLASSES[c] if c < len(YOLO_CLASSES) else str(c)): {
+            "cpu": r[0], "spyre": r[1], "cpu_found_in_spyre": r[2], "spyre_found_in_cpu": r[3]} for c, r in sorted(per_cls.items())}
+        print("  per class (cpu / spyre / cpu found in spyre / spyre found in cpu):", flush=True)
+        for name, v in rep["per_class"].items():
+            print(f"    {name:18s} {v['cpu']:4d} / {v['spyre']:4d} / {v['cpu_found_in_spyre']:4d} / {v['spyre_found_in_cpu']:4d}", flush=True)
     gate = a.gate_det if kind == "yolo11m" else a.gate_face
     rep["gates"] = {
         "cosine_min>=0.999": "PASS" if min(cos_min.values()) >= 0.999 else "FAIL",
