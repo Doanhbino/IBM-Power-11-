@@ -324,16 +324,34 @@ def validate_ocr(torch, a, ctx: dict) -> dict:
     ref_core = load_kit_model(HERE, "plate_ocr_v5_core").float()
     dec = load_fast_decoder(HERE)
     ref_ids, sp_ids, fcos = [], [], []
+    cpu_fast_ids, ref_scores, sp_scores = [], [], []     # control: CPU FP32 encoder + the same fast decoder
     with torch.no_grad():
         for i in range(0, len(x32p), B):
             xb = x32p[i:i + B]
             feat = to_list(comp(xb.half().contiguous()))[0].detach().to("cpu").float()
             fr = to_list(ref_enc(xb))[0].float()
             fcos += [cosine(fr[j].numpy(), feat[j].numpy()) for j in range(B)]
-            sp_ids.append(dec(feat)[0].numpy())
+            o = dec(feat)
+            sp_ids.append(o[0].numpy()); sp_scores.append(o[1].numpy())
+            o2 = dec(fr)
+            cpu_fast_ids.append(o2[0].numpy()); ref_scores.append(o2[1].numpy())
             for j in range(B):
                 ref_ids.append(ref_core(xb[j:j + 1])[0].reshape(-1).numpy())
     sp_ids = np.concatenate(sp_ids)[:n]; ref_ids = np.stack(ref_ids)[:n]; fcos = fcos[:n]
+    cpu_fast_ids = np.concatenate(cpu_fast_ids)[:n]
+    ref_scores = np.concatenate(ref_scores)[:n]; sp_scores = np.concatenate(sp_scores)[:n]
+    def same(x, y):
+        return float(np.mean([ocr_tokens(u) == ocr_tokens(v) for u, v in zip(x, y)]))
+    # which side explains the mismatches?  core = original graph (CPU FP32); cpu_fast = CPU FP32 encoder + fast decoder;
+    # spyre = Spyre FP16 encoder + fast decoder
+    attribution = {"cpu_fast_decoder_vs_core (decoder only)": round(same(ref_ids, cpu_fast_ids), 4),
+                   "spyre_vs_cpu_fast_decoder (Spyre encoder only)": round(same(cpu_fast_ids, sp_ids), 4),
+                   "spyre_vs_core (total)": round(same(ref_ids, sp_ids), 4)}
+    mism = [i for i in range(n) if ocr_tokens(ref_ids[i]) != ocr_tokens(sp_ids[i])]
+    # confidence of the CPU decoding on mismatching plates vs all plates: low = near-ties, i.e. fragile greedy decoding
+    conf_min_all = ref_scores.min(1)
+    attribution["min_step_prob_cpu_all_plates_median"] = round(float(np.median(conf_min_all)), 3)
+    attribution["min_step_prob_cpu_on_mismatches"] = [round(float(conf_min_all[i]), 3) for i in mism]
     exact = float(np.mean([ocr_tokens(r) == ocr_tokens(s) for r, s in zip(ref_ids, sp_ids)]))
     pos_acc = float((ref_ids == sp_ids).mean())
     def text(row):
@@ -343,6 +361,7 @@ def validate_ocr(torch, a, ctx: dict) -> dict:
     samples = [{"cpu_fp32": text(r), "spyre": text(s), "same": ocr_tokens(r) == ocr_tokens(s)} for r, s in zip(ref_ids[:12], sp_ids[:12])]
     rep = {"model": "plate_ocr_v5 (Spyre encoder + CPU fast decoder) vs CPU FP32 core", "plates": n, "batch": B,
            "encoder_feature_cosine": {"min": round(min(fcos), 6), "mean": round(float(np.mean(fcos)), 6)},
+           "attribution": attribution,
            "sequence_exact_match": round(exact, 4), "per_position_accuracy": round(pos_acc, 4),
            "mismatches": [{"cpu_fp32": text(r), "spyre": text(s)} for r, s in zip(ref_ids, sp_ids) if ocr_tokens(r) != ocr_tokens(s)][:10],
            "samples": samples,
