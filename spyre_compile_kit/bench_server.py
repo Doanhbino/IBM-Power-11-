@@ -17,6 +17,12 @@ RTSP jitter and tracking/business logic are NOT included, unless --extra-cpu-ms)
 Run inside the vllm-spyre container (needs ffmpeg there for real decode; else `--source frames DIR` = preloaded frames, decode cost NOT measured):
   python3 bench_server.py --video /workspace/spyre_compile_kit/cam.mp4 --cards 8 --sweep 16 32 48 --fps 5 --seconds 40
   python3 bench_server.py --mock-device-ms 16 --cards 2 --video cam.mp4 --sweep 4   # no Spyre/torch: plumbing + decode cost only
+
+Full pipeline (--aux): plate detector / plate OCR / face detector (SCRFD) / face embedding (aroface) each get ONE card, taken out of
+--cards (detection runs on the remaining cards). A per-camera IoU tracker on the real detections decides how many plate / face jobs
+each frame creates (cascade, see bench_aux.py for what is real and what is synthetic). PASS = all cameras ok AND all aux stages ok.
+  python3 bench_server.py --video sub.mp4 --detector rtdetr --dec-procs 16 --decoder-onnx decoder_cut_q300_r.onnx \
+      --aux plate ocr face aroface --face-cams-frac 0.25 --sweep 8 10 12
 """
 from __future__ import annotations
 
@@ -44,6 +50,8 @@ for _p in filter(None, os.environ.get("ORT_SITE", "").split(os.pathsep)):
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import bench_aux  # noqa: E402
 SIZE = 640
 FRAME_BYTES = SIZE * SIZE * 3
 FEAT_SHAPES = [(1, 256, 80, 80), (1, 256, 40, 40), (1, 256, 20, 20)]       # RT-DETR encoder outputs (float32 for the CPU decoder)
@@ -263,15 +271,18 @@ def worker_proc(idx: int, env: dict, a, shm_name: str, free_q, job_q, res_q, rea
             busy[idx] += (t2 - t1)
             dec_q.put((idx, slot2, cam, t_cap, t0, t1, t2))
             continue
+        bx = None
         if post is not None and heads is not None:
-            post(heads)
+            d_ = post(heads)
+            if a.aux:
+                bx = bench_aux.dets_to_boxes(d_, a.detector)
         if a.extra_cpu_ms:
             end = time.perf_counter() + a.extra_cpu_ms / 1000.0
             while time.perf_counter() < end:
                 pass
         t3 = time.time()
         busy[idx] += (t2 - t1)
-        out.append((cam, idx, t_cap, t0, t1, t2, t3))
+        out.append((cam, idx, t_cap, t0, t1, t2, t3, bx))
         if t3 - t_flush > 0.5:
             res_q.put(out); out, t_flush = [], t3
     if out:
@@ -302,10 +313,10 @@ def decoder_proc(didx: int, a, feat_shm_names, feat_free_qs, dec_q, res_q, ready
         except pyqueue.Empty:
             continue
         logits, boxes = sess.run(None, dict(zip(FEATS, views[card][slot])))
-        rt_dets(logits, boxes, a.conf)
+        d_ = rt_dets(logits, boxes, a.conf)
         feat_free_qs[card].put(slot)
         t3 = time.time()
-        out.append((cam, card, t_cap, t0, t1, t2, t3))
+        out.append((cam, card, t_cap, t0, t1, t2, t3, bench_aux.dets_to_boxes(d_, "rtdetr") if a.aux else None))
         if t3 - t_flush > 0.5:
             res_q.put(out); out, t_flush = [], t3
     if out:
@@ -408,8 +419,13 @@ class Sampler(threading.Thread):
 
 # ----------------------------------------------------------------------------------------------- benchmark driver
 def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results, res_lock, busy, video, video_dur,
-             decs=(), dec_drops=None) -> dict:
+             decs=(), dec_drops=None, aux=None) -> dict:
     stop = ctx.Event()
+    if aux:
+        aux["cascade"].reset(); aux["ncams"] = N; aux["frame_idx"] = {}
+        with aux["lock"]:
+            aux["res"].clear()
+        drops0, busyx0 = list(aux["drops"]), list(aux["busy"])
     started = ctx.Array("i", N, lock=False)
     ffpids = ctx.Array("i", N, lock=False)
     captured = ctx.Array("q", N, lock=False)
@@ -429,16 +445,30 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
               "bench_main": lambda: [os.getpid()]}
     if decs:
         groups["decoder_pool"] = lambda: [d.pid for d in decs]
+    if aux:
+        groups["aux_workers"] = lambda: [p.pid for p in aux["procs"]]
     dd0 = list(dec_drops) if dec_drops is not None else None
+    if aux:
+        aux["active"].set()
     time.sleep(a.warmup)
     sam = Sampler(groups); sam.start()
     busy0, cap0, drp0 = list(busy), list(captured), list(dropped)
+    if aux:
+        drops0, busyx0 = list(aux["drops"]), list(aux["busy"])
+        with aux["lock"]:
+            aux["res"].clear()
+        aux["cascade"].reset()
     t0 = time.time()
     time.sleep(a.seconds)
     t1 = time.time()
     sam.stop_ev.set(); sam.join()
+    if aux:
+        drops1, busyx1 = list(aux["drops"]), list(aux["busy"])
+        casc_stats = dict(aux["cascade"].stats)
     cap1, drp1, busy1 = list(captured), list(dropped), list(busy)
     dd1 = list(dec_drops) if dec_drops is not None else None
+    if aux:
+        aux["active"].clear()
     stop.set()
     for p in procs:
         p.join(timeout=15)
@@ -489,6 +519,20 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
     physc = None
     if s and lp.get("timebase") and all(x["purr"] is not None for x in s) and len(s) > 1:
         physc = round((s[-1]["purr"] - s[0]["purr"]) / (s[-1]["t"] - s[0]["t"]) / lp["timebase"], 2)
+    aux_rep, aux_ok = {}, True
+    if aux:
+        with aux["lock"]:
+            ar = [r for r in aux["res"] if t0 <= r[1] < t1]
+        for j, kd in enumerate(aux["kinds"]):
+            mine = [(r[2] - r[1]) * 1000 for r in ar if r[0] == kd]
+            dr = drops1[j] - drops0[j]
+            done = len(mine)
+            ok_k = (not mine or pct(mine, 95) <= a.slo_ms) and (dr <= a.max_drop * max(done + dr, 1))
+            aux_ok = aux_ok and ok_k
+            aux_rep[kd] = {"jobs_per_s": round(done / dur, 2), "p50_ms": round(pct(mine, 50), 1) if mine else None,
+                           "p95_ms": round(pct(mine, 95), 1) if mine else None, "queue_drops": dr,
+                           "card_busy_pct": round(100 * (busyx1[j] - busyx0[j]) / dur, 1), "ok": ok_k}
+        aux_rep["cascade"] = casc_stats
     cams_ok = sum(1 for c in per_cam if c["ok"])
     capture_short = [c["cam"] for c in per_cam if c["capture_fps"] < 0.97 * a.fps]
     tot_fps = len(rs) / dur
@@ -514,6 +558,10 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
                 "cameras_ok": cams_ok, "all_cameras_ok": cams_ok == N and not capture_short},
         "per_camera": per_cam if N <= 64 else per_cam[:64],
     }
+    if aux:
+        res["aux"] = aux_rep
+        res["sla"]["aux_ok"] = aux_ok
+        res["sla"]["pipeline_ok"] = res["sla"]["all_cameras_ok"] and aux_ok
     print(f"\n== {N} cameras @ {a.fps} fps ==", flush=True)
     print(f"  processed {res['processed_total_fps']} / target {res['target_total_fps']} fps ({res['processed_vs_target_pct']}%), "
           f"drops {res['queue_drops_total']}" + (f", decoder-pool drops {res['decoder_pool_drops_total']}" if res['decoder_pool_drops_total'] is not None else "") +
@@ -524,7 +572,14 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
     print(f"  cpu busy {res['cpu']['busy_logical_cpus_mean']} of {ncpu} logical CPUs ({res['cpu']['busy_pct_of_all']}%), "
           f"groups {groups_cores}, numa {numa}", flush=True)
     print("  cards fps/busy%: " + "  ".join(f"{c['fps']}/{c['device_busy_pct']}" for c in per_card), flush=True)
-    print(f"  SLA: {cams_ok}/{N} cameras ok -> {'PASS' if res['sla']['all_cameras_ok'] else 'FAIL'}", flush=True)
+    if aux:
+        for kd in aux["kinds"]:
+            r_ = aux_rep[kd]
+            print(f"  aux {kd}: {r_['jobs_per_s']} jobs/s, p50/p95 {r_['p50_ms']}/{r_['p95_ms']} ms, drops {r_['queue_drops']}, "
+                  f"card busy {r_['card_busy_pct']}% -> {'ok' if r_['ok'] else 'FAIL'}", flush=True)
+        print(f"  cascade (this window): {aux_rep['cascade']}", flush=True)
+    print(f"  SLA: {cams_ok}/{N} cameras ok -> {'PASS' if res['sla']['all_cameras_ok'] else 'FAIL'}"
+          + (f"; aux stages {'ok' if aux_ok else 'FAIL'} -> PIPELINE {'PASS' if res['sla']['pipeline_ok'] else 'FAIL'}" if aux else ""), flush=True)
     (Path(a.out_dir) / f"timeseries_{N}cams.json").write_text(json.dumps(
         [{"t": round(x["t"] - t0, 1), "busy_logical_cpus": round(sum(x["cpu_busy"].values()), 2),
           "groups": {k: round(v, 2) for k, v in x["group_cores"].items()}} for x in s]))
@@ -565,6 +620,23 @@ def main() -> None:
     ap.add_argument("--warmup-frames", type=int, default=5)
     ap.add_argument("--ready-timeout", type=float, default=900.0)
     ap.add_argument("--mock-device-ms", type=float, default=None, help="no Spyre/torch: sleep this long per frame instead of the card")
+    ap.add_argument("--aux", nargs="*", default=[], choices=list(bench_aux.KINDS),
+                    help="extra stages, ONE CARD EACH, taken from --cards (detection gets the rest): plate ocr face aroface")
+    ap.add_argument("--plate-attempts", type=int, default=3, help="plate-detector jobs per vehicle (or person) track (cascade 1-3)")
+    ap.add_argument("--plate-retry-frames", type=int, default=3, help="min frames between two attempts on the same track")
+    ap.add_argument("--plate-min-px", type=float, default=40, help="vehicle box height (px of the 640 frame) needed to try a plate")
+    ap.add_argument("--plate-hit", type=float, default=0.6, help="fraction of plate jobs that find a plate -> OCR job")
+    ap.add_argument("--track-max-miss", type=int, default=5, help="frames a track survives without a match")
+    ap.add_argument("--face-mode", choices=["frame", "person"], default="frame", help="frame: SCRFD every frame; person: per person track")
+    ap.add_argument("--face-cams-frac", type=float, default=0.25, help="fraction of cameras with the face branch on")
+    ap.add_argument("--face-min-px", type=float, default=60, help="person box height needed for a face attempt (--face-mode person)")
+    ap.add_argument("--aro-per-face-frame", type=float, default=0.08, help="aroface jobs per detected face and frame (1-3 per face track)")
+    ap.add_argument("--scrfd-size", type=int, default=512, choices=[320, 384, 480, 512])
+    ap.add_argument("--ocr-batch", type=int, default=32); ap.add_argument("--face-batch", type=int, default=8)
+    ap.add_argument("--batch-wait-ms", type=float, default=15.0, help="max wait to fill an OCR/aroface batch")
+    ap.add_argument("--conf-plate", type=float, default=0.25); ap.add_argument("--conf-face", type=float, default=0.5)
+    ap.add_argument("--aux-queue-max", type=int, default=64, help="aux queue length above which new jobs are dropped")
+    ap.add_argument("--mock-dets", action="store_true", help="dev only: synthesise detections when there is no real detector output")
     ap.add_argument("--out-dir", default="results_run/bench_server")
     a = ap.parse_args()
 
@@ -593,7 +665,12 @@ def main() -> None:
         except ValueError:
             video_dur = 0.0
     Path(a.out_dir).mkdir(parents=True, exist_ok=True)
-    cards = min(a.cards, len(CARDS))
+    total_cards = min(a.cards, len(CARDS))
+    if "aroface" in a.aux and "face" not in a.aux:
+        raise SystemExit("--aux aroface needs --aux face (its jobs come from the face detector)")
+    cards = total_cards - len(a.aux)
+    if cards < 1:
+        raise SystemExit(f"--aux {a.aux} needs {len(a.aux)} card(s); only {total_cards} available")
     ctx = mp.get_context("spawn")
 
     shms = [shared_memory.SharedMemory(create=True, size=a.slots * FRAME_BYTES) for _ in range(cards)]
@@ -616,36 +693,90 @@ def main() -> None:
         dec_q = ctx.Queue()
         dec_drops = ctx.Array("q", cards, lock=False)
     results, res_lock = [], threading.Lock()
+    aux, aux_procs = None, []
+    if a.aux:
+        aq = {k: ctx.Queue() for k in a.aux}
+        aux = {"kinds": list(a.aux), "queues": aq, "res": [], "lock": threading.Lock(), "procs": aux_procs, "res_q": ctx.Queue(),
+               "busy": ctx.Array("d", len(a.aux), lock=False), "drops": ctx.Array("q", len(a.aux), lock=False),
+               "cascade": bench_aux.Cascade(a, a.detector), "active": threading.Event(), "ncams": 0, "frame_idx": {}}
     try:
         for c in range(cards):
             env = {} if a.mock_device_ms is not None else card_env(CARDS[c])
             w = ctx.Process(target=worker_proc, args=(c, env, a, shms[c].name, free_qs[c], job_qs[c], res_q, ready, stop, busy,
                                                        fshms[c].name if pool else None, feat_free_qs[c] if pool else None, dec_q, dec_drops))
             w.start(); workers.append(w); time.sleep(1.5)
+        if aux:
+            nxt = {"plate": aq.get("ocr"), "face": aq.get("aroface")}
+            for j, k in enumerate(a.aux):
+                env = {} if a.mock_device_ms is not None else card_env(CARDS[cards + j])
+                pr = ctx.Process(target=bench_aux.aux_proc, args=(k, a, env, aq[k], nxt.get(k), aux["res_q"], ready, stop,
+                                                                   aux["busy"], j))
+                pr.start(); aux_procs.append(pr); time.sleep(1.5)
         if pool:
             for d in range(a.dec_procs):
                 dp = ctx.Process(target=decoder_proc, args=(d, a, [f.name for f in fshms], feat_free_qs, dec_q, res_q, ready, stop))
                 dp.start(); decs.append(dp)
-        need = cards + len(decs)
+        need = cards + len(decs) + len(aux_procs)
         n_ready, t_w = 0, time.time()
         while n_ready < need:
             try:
                 ready.get(timeout=1.0); n_ready += 1; continue
             except pyqueue.Empty:
                 pass
-            if any(not w.is_alive() for w in workers + decs) or time.time() - t_w > a.ready_timeout:
+            if any(not w.is_alive() for w in workers + decs + aux_procs) or time.time() - t_w > a.ready_timeout:
                 raise SystemExit(f"worker died or timeout before ready ({n_ready}/{need} ready)")
-        print(f"{cards} card worker(s) ready ({'mock device' if a.mock_device_ms is not None else a.detector + ' on Spyre'}); "
+        print(f"{cards} detection card worker(s)" + (f" + aux {a.aux} (one card each)" if aux else "") +
+              f" ready ({'mock device' if a.mock_device_ms is not None else a.detector + ' on Spyre'}); "
               f"detector={a.detector}" + (f", CPU decoder pool={len(decs)} procs x {a.dec_threads} thread(s)" if pool else "") + f"; source={a.source}", flush=True)
+
+        def offer(kind, item):
+            j = aux["kinds"].index(kind)
+            try:
+                n_ = aux["queues"][kind].qsize()
+            except NotImplementedError:
+                n_ = 0
+            if n_ > a.aux_queue_max:
+                aux["drops"][j] += 1
+            else:
+                aux["queues"][kind].put(item)
+
+        def feed(batch):
+            now = time.time()
+            for r in batch:
+                cam, boxes = r[0], (r[7] if len(r) > 7 else None)
+                if boxes is None and a.mock_dets:
+                    fi = aux["frame_idx"][cam] = aux["frame_idx"].get(cam, 0) + 1
+                    boxes = bench_aux.mock_boxes(cam, fi)
+                if boxes is None:
+                    continue
+                jobs = aux["cascade"].update(cam, aux["ncams"], boxes)
+                for b in jobs["plate"]:
+                    if "plate" in aux["kinds"]:
+                        offer("plate", (now, cam, b))
+                    elif "ocr" in aux["kinds"] and random.random() < a.plate_hit:
+                        offer("ocr", (now, cam, None))
+                for b in jobs["face"]:
+                    offer("face", (now, cam, b))
 
         def collect():
             while not stop.is_set() or not res_q.empty():
                 try:
                     batch = res_q.get(timeout=0.3)
                 except pyqueue.Empty:
-                    continue
-                with res_lock:
-                    results.extend(batch)
+                    batch = None
+                if batch:
+                    with res_lock:
+                        results.extend(batch)
+                    if aux and aux["active"].is_set():
+                        feed(batch)
+                if aux:
+                    while True:
+                        try:
+                            ab = aux["res_q"].get_nowait()
+                        except pyqueue.Empty:
+                            break
+                        with aux["lock"]:
+                            aux["res"].extend(ab)
         th = threading.Thread(target=collect, daemon=True); th.start()
 
         report = {"config": {k: v for k, v in vars(a).items()}, "host": {"logical_cpus": os.cpu_count()},
@@ -653,7 +784,14 @@ def main() -> None:
                   "steps": []}
         for N in a.sweep:
             report["steps"].append(run_step(ctx, a, N, cards, shms, free_qs, job_qs, workers, results, res_lock, busy, video, video_dur,
-                                           decs, dec_drops))
+                                           decs, dec_drops, aux))
+            if aux:
+                for k in a.aux:                                   # drop jobs still queued from this step
+                    while True:
+                        try:
+                            aux["queues"][k].get_nowait()
+                        except pyqueue.Empty:
+                            break
             with res_lock:
                 results.clear()
             # restore the free-slot ring (frames still in flight at step end are lost)
@@ -680,7 +818,7 @@ def main() -> None:
                             break
                     for sl in range(a.feat_slots):
                         feat_free_qs[c].put(sl)
-        ok = [s["cameras"] for s in report["steps"] if s["sla"]["all_cameras_ok"]]
+        ok = [s["cameras"] for s in report["steps"] if s["sla"].get("pipeline_ok", s["sla"]["all_cameras_ok"])]
         report["max_cameras_passing_sla_in_sweep"] = max(ok) if ok else 0
         print(f"\nMax cameras passing the SLA in this sweep: {report['max_cameras_passing_sla_in_sweep']} "
               f"(SLA: processed >= {round(100*(1-a.max_drop))}% of {a.fps} fps and p95 <= {a.slo_ms} ms)", flush=True)
@@ -688,7 +826,7 @@ def main() -> None:
         print(f"saved {a.out_dir}/bench_server.json", flush=True)
     finally:
         stop.set()
-        for w in workers + decs:
+        for w in workers + decs + aux_procs:
             w.join(timeout=10)
             if w.is_alive():
                 w.kill()
