@@ -40,6 +40,20 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 SIZE = 640
 FRAME_BYTES = SIZE * SIZE * 3
+FEAT_SHAPES = [(1, 256, 80, 80), (1, 256, 40, 40), (1, 256, 20, 20)]       # RT-DETR encoder outputs (float32 for the CPU decoder)
+FEAT_ELEMS = [int(np.prod(sh)) for sh in FEAT_SHAPES]
+FEAT_BYTES = 4 * sum(FEAT_ELEMS)
+
+
+def feat_views(buf, slots):
+    """[slot][3] float32 views over a shared-memory buffer."""
+    out, off = [], 0
+    for _ in range(slots):
+        row = []
+        for sh, n in zip(FEAT_SHAPES, FEAT_ELEMS):
+            row.append(np.ndarray(sh, dtype=np.float32, buffer=buf, offset=off)); off += 4 * n
+        out.append(row)
+    return out
 CARDS = ["0484:80:00.0", "0483:70:00.0", "0482:60:00.0", "0481:50:00.0",
          "0485:90:00.0", "0486:a0:00.0", "0182:60:00.0", "0181:50:00.0"]
 TICKS = os.sysconf("SC_CLK_TCK")
@@ -132,7 +146,8 @@ def camera_proc(cam: int, card: int, a, video: str | None, frames_dir: str | Non
 
 
 # ----------------------------------------------------------------------------------------------- card worker process
-def worker_proc(idx: int, env: dict, a, shm_name: str, free_q, job_q, res_q, ready, stop, busy):
+def worker_proc(idx: int, env: dict, a, shm_name: str, free_q, job_q, res_q, ready, stop, busy,
+                feat_shm_name=None, feat_free_q=None, dec_q=None, dec_drops=None):
     os.environ.update(env)
     wd = Path(f"/tmp/bench_server_cwd_{os.getpid()}_{idx}"); wd.mkdir(parents=True, exist_ok=True); os.chdir(wd)
     for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
@@ -140,35 +155,77 @@ def worker_proc(idx: int, env: dict, a, shm_name: str, free_q, job_q, res_q, rea
     shm = shared_memory.SharedMemory(name=shm_name)
     ring = np.ndarray((a.slots, SIZE, SIZE, 3), dtype=np.uint8, buffer=shm.buf)
     sys.path.insert(0, str(HERE))
-    comp = post = None
+    dev_fn = post = None
+    mock_feats = None
+    dec_sess = None
+    pool = feat_free_q is not None
+    fshm = fviews = None
+    if pool:
+        fshm = shared_memory.SharedMemory(name=feat_shm_name)
+        fviews = feat_views(fshm.buf, a.feat_slots)
+    if a.detector == "rtdetr" and a.mock_device_ms is not None:
+        rng = np.random.default_rng(idx)
+        mock_feats = [(rng.standard_normal(sh) * 0.5).astype(np.float32) for sh in FEAT_SHAPES]
+    if a.detector == "rtdetr" and not pool:
+        # decoder (enc heads, TopK, 3 deformable-attention layers) on CPU via onnxruntime; real or mock encoder
+        try:
+            import onnxruntime as ort
+        except ImportError:
+            raise SystemExit("--detector rtdetr needs onnxruntime in this Python (decoder runs on the CPU)")
+        from spyre_run_rtdetr import FEATS, SLUG, dets as rt_dets
+        so = ort.SessionOptions(); so.intra_op_num_threads = a.dec_threads; so.inter_op_num_threads = 1
+        dec_sess = ort.InferenceSession(str(HERE / "models" / SLUG / "decoder_cut.onnx"), so, providers=["CPUExecutionProvider"])
+        def post(feats):
+            logits, boxes = dec_sess.run(None, dict(zip(FEATS, feats)))
+            return rt_dets(logits, boxes, a.conf)
+        if mock_feats is not None:
+            for _ in range(3):
+                post(mock_feats)
     if a.mock_device_ms is None:
         import importlib.util
         import torch
         torch.set_num_threads(a.threads)
         if a.backend == "sendnn":
             import torch_sendnn  # noqa: F401
-        from spyre_run_yolo11m_cut import postprocess
-        from yolo11m_head_decode import decode_heads
-        post = lambda heads: postprocess(decode_heads(heads), a.conf, a.iou)  # noqa: E731
-        mdir = HERE / "models" / "yolo11m_traffic_spyre_cut"
-        spec = importlib.util.spec_from_file_location("spyre_gen_yolo11m", str(mdir / "model.py"))
-        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-        model = mod.load_model(weights_path=mdir / "weights_fp16.pt", device="cpu").eval()
         x0 = torch.from_numpy(np.random.default_rng(idx).random((1, 3, SIZE, SIZE), dtype=np.float32)).half().contiguous()
+        if a.detector == "rtdetr":
+            import argparse as _ap
+            import onnx_torch
+            from spyre_run_rtdetr import Pipe, SLUG
+            mdir = HERE / "models" / SLUG
+            pipe = Pipe(torch, onnx_torch, mdir, _ap.Namespace(backend=a.backend))
+            def dev_fn(x):
+                with torch.no_grad():
+                    return pipe(torch.from_numpy(x))
+            run0 = lambda: dev_fn(x0.numpy())  # noqa: E731
+        else:
+            from spyre_run_yolo11m_cut import postprocess
+            from yolo11m_head_decode import decode_heads
+            post = lambda heads: postprocess(decode_heads(heads), a.conf, a.iou)  # noqa: E731
+            mdir = HERE / "models" / "yolo11m_traffic_spyre_cut"
+            spec = importlib.util.spec_from_file_location("spyre_gen_yolo11m", str(mdir / "model.py"))
+            mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+            model = mod.load_model(weights_path=mdir / "weights_fp16.pt", device="cpu").eval()
+            holder = {}
+            def dev_fn(x):
+                with torch.no_grad():
+                    o = holder["comp"](torch.from_numpy(x))
+                return [t.detach().cpu().float().numpy() for t in o]
+            run0 = lambda: dev_fn(x0.numpy())  # noqa: E731
         for attempt in range(1, 4):
             try:
                 torch._dynamo.reset()
-                comp = torch.compile(model, backend=a.backend, dynamic=False)
-                with torch.no_grad():
-                    for _ in range(a.warmup_frames):
-                        comp(x0)
+                if a.detector != "rtdetr":
+                    holder["comp"] = torch.compile(model, backend=a.backend, dynamic=False)
+                for _ in range(a.warmup_frames):
+                    run0()
                 break
             except Exception as e:  # noqa: BLE001
                 print(f"worker {idx}: compile attempt {attempt}: {str(e).splitlines()[-1][:140]}", file=sys.stderr, flush=True)
                 if attempt == 3:
                     raise
                 time.sleep(3)
-    ready.put(idx)
+    ready.put(("card", idx))
     out, t_flush = [], time.time()
     scale = np.float32(1.0 / 255.0)
     while not stop.is_set():
@@ -181,14 +238,26 @@ def worker_proc(idx: int, env: dict, a, shm_name: str, free_q, job_q, res_q, rea
         x = np.ascontiguousarray(x)
         free_q.put(slot)                                   # frame copied out: ring slot can be reused
         t1 = time.time()
-        if comp is None:
+        if dev_fn is None:
             time.sleep(a.mock_device_ms / 1000.0)
+            heads = mock_feats
             t2 = time.time()
         else:
-            with torch.no_grad():
-                o = comp(torch.from_numpy(x))
-            heads = [t.detach().cpu().float().numpy() for t in o]
+            heads = dev_fn(x)
             t2 = time.time()
+        if pool:
+            try:
+                slot2 = feat_free_q.get(timeout=0.5)
+            except pyqueue.Empty:
+                dec_drops[idx] += 1                       # decoder pool saturated: drop this frame
+                busy[idx] += (t2 - t1)
+                continue
+            for arr, view in zip(heads, fviews[slot2]):
+                view[...] = arr
+            busy[idx] += (t2 - t1)
+            dec_q.put((idx, slot2, cam, t_cap, t0, t1, t2))
+            continue
+        if post is not None and heads is not None:
             post(heads)
         if a.extra_cpu_ms:
             end = time.perf_counter() + a.extra_cpu_ms / 1000.0
@@ -202,6 +271,39 @@ def worker_proc(idx: int, env: dict, a, shm_name: str, free_q, job_q, res_q, rea
     if out:
         res_q.put(out)
     shm.close()
+
+
+def decoder_proc(didx: int, a, feat_shm_names, feat_free_qs, dec_q, res_q, ready, stop):
+    """CPU pool for the RT-DETR decoder (onnxruntime). One thread per process by default; many processes."""
+    for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[k] = str(a.dec_threads)
+    sys.path.insert(0, str(HERE))
+    import onnxruntime as ort
+    from spyre_run_rtdetr import FEATS, SLUG, dets as rt_dets
+    so = ort.SessionOptions(); so.intra_op_num_threads = a.dec_threads; so.inter_op_num_threads = 1
+    sess = ort.InferenceSession(str(HERE / "models" / SLUG / "decoder_cut.onnx"), so, providers=["CPUExecutionProvider"])
+    shms = [shared_memory.SharedMemory(name=n) for n in feat_shm_names]
+    views = [feat_views(sh.buf, a.feat_slots) for sh in shms]
+    rng = np.random.default_rng(100 + didx)
+    warm = [(rng.standard_normal(sh) * 0.5).astype(np.float32) for sh in FEAT_SHAPES]
+    for _ in range(3):
+        sess.run(None, dict(zip(FEATS, warm)))
+    ready.put(("dec", didx))
+    out, t_flush = [], time.time()
+    while not stop.is_set():
+        try:
+            card, slot, cam, t_cap, t0, t1, t2 = dec_q.get(timeout=0.2)
+        except pyqueue.Empty:
+            continue
+        logits, boxes = sess.run(None, dict(zip(FEATS, views[card][slot])))
+        rt_dets(logits, boxes, a.conf)
+        feat_free_qs[card].put(slot)
+        t3 = time.time()
+        out.append((cam, card, t_cap, t0, t1, t2, t3))
+        if t3 - t_flush > 0.5:
+            res_q.put(out); out, t_flush = [], t3
+    if out:
+        res_q.put(out)
 
 
 # ----------------------------------------------------------------------------------------------- /proc sampling
@@ -299,7 +401,8 @@ class Sampler(threading.Thread):
 
 
 # ----------------------------------------------------------------------------------------------- benchmark driver
-def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results, res_lock, busy, video, video_dur) -> dict:
+def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results, res_lock, busy, video, video_dur,
+             decs=(), dec_drops=None) -> dict:
     stop = ctx.Event()
     started = ctx.Array("i", N, lock=False)
     ffpids = ctx.Array("i", N, lock=False)
@@ -318,6 +421,9 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
     groups = {"ffmpeg_decode": lambda: [ffpids[i] for i in range(N) if ffpids[i]],
               "camera_feeders": lambda: [p.pid for p in procs], "card_workers": lambda: [w.pid for w in workers],
               "bench_main": lambda: [os.getpid()]}
+    if decs:
+        groups["decoder_pool"] = lambda: [d.pid for d in decs]
+    dd0 = list(dec_drops) if dec_drops is not None else None
     time.sleep(a.warmup)
     sam = Sampler(groups); sam.start()
     busy0, cap0, drp0 = list(busy), list(captured), list(dropped)
@@ -326,6 +432,7 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
     t1 = time.time()
     sam.stop_ev.set(); sam.join()
     cap1, drp1, busy1 = list(captured), list(dropped), list(busy)
+    dd1 = list(dec_drops) if dec_drops is not None else None
     stop.set()
     for p in procs:
         p.join(timeout=15)
@@ -386,6 +493,7 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
         "capture_total_fps": round(sum(c["capture_fps"] for c in per_cam), 1),
         "decoder_not_realtime_cameras": capture_short,
         "queue_drops_total": sum(c["queue_drops"] for c in per_cam),
+        "decoder_pool_drops_total": (sum(dd1) - sum(dd0)) if dd1 is not None else None,
         "latency_ms": {"p50": round(pct(lat_all, 50), 1), "p95": round(pct(lat_all, 95), 1), "p99": round(pct(lat_all, 99), 1)} if lat_all else None,
         "stage_ms": stage, "per_card": per_card,
         "cpu": {"logical_cpus": ncpu,
@@ -402,7 +510,8 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
     }
     print(f"\n== {N} cameras @ {a.fps} fps ==", flush=True)
     print(f"  processed {res['processed_total_fps']} / target {res['target_total_fps']} fps ({res['processed_vs_target_pct']}%), "
-          f"drops {res['queue_drops_total']}, decoder-short cams {len(capture_short)}", flush=True)
+          f"drops {res['queue_drops_total']}" + (f", decoder-pool drops {res['decoder_pool_drops_total']}" if res['decoder_pool_drops_total'] is not None else "") +
+          f", decoder-short cams {len(capture_short)}", flush=True)
     if res["latency_ms"]:
         print(f"  e2e latency ms p50/p95/p99 = {res['latency_ms']['p50']}/{res['latency_ms']['p95']}/{res['latency_ms']['p99']}  stages {stage}", flush=True)
     print(f"  physical cores consumed (PURR): {physc}  (lpar: entitled={lp.get('partition_entitled_capacity')} active_cpus={lp.get('partition_active_processors')})", flush=True)
@@ -419,6 +528,12 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--video", help="looping video file used by every simulated camera (use real 4MP H.265 footage)")
+    ap.add_argument("--detector", choices=["yolo11m", "rtdetr"], default="yolo11m",
+                    help="rtdetr: encoder on Spyre (A, CPU AIFI, C) + decoder on CPU (onnxruntime needed in this Python)")
+    ap.add_argument("--dec-procs", type=int, default=0,
+                    help="rtdetr: CPU decoder pool size (0 = decode inline in each card worker, serialises card and decoder)")
+    ap.add_argument("--feat-slots", type=int, default=4, help="rtdetr pool: feature-map slots per card (8.6 MB each, shared memory)")
+    ap.add_argument("--dec-threads", type=int, default=1, help="onnxruntime threads per card worker (rtdetr decoder)")
     ap.add_argument("--ffmpeg", default="ffmpeg", help="ffmpeg binary (must be able to decode the video's codec)")
     ap.add_argument("--ffmpeg-libs", default=None, help="LD_LIBRARY_PATH for that ffmpeg (set only for ffmpeg processes)")
     ap.add_argument("--source", choices=["ffmpeg", "frames"], default=None)
@@ -482,22 +597,39 @@ def main() -> None:
             free_qs[c].put(sl)
     res_q, ready, stop = ctx.Queue(), ctx.Queue(), ctx.Event()
     busy = ctx.Array("d", cards, lock=False)
-    workers = []
+    workers, decs = [], []
+    pool = a.detector == "rtdetr" and a.dec_procs > 0
+    fshms = feat_free_qs = dec_q = dec_drops = None
+    if pool:
+        fshms = [shared_memory.SharedMemory(create=True, size=a.feat_slots * FEAT_BYTES) for _ in range(cards)]
+        feat_free_qs = [ctx.Queue() for _ in range(cards)]
+        for c in range(cards):
+            for sl in range(a.feat_slots):
+                feat_free_qs[c].put(sl)
+        dec_q = ctx.Queue()
+        dec_drops = ctx.Array("q", cards, lock=False)
     results, res_lock = [], threading.Lock()
     try:
         for c in range(cards):
             env = {} if a.mock_device_ms is not None else card_env(CARDS[c])
-            w = ctx.Process(target=worker_proc, args=(c, env, a, shms[c].name, free_qs[c], job_qs[c], res_q, ready, stop, busy))
+            w = ctx.Process(target=worker_proc, args=(c, env, a, shms[c].name, free_qs[c], job_qs[c], res_q, ready, stop, busy,
+                                                       fshms[c].name if pool else None, feat_free_qs[c] if pool else None, dec_q, dec_drops))
             w.start(); workers.append(w); time.sleep(1.5)
+        if pool:
+            for d in range(a.dec_procs):
+                dp = ctx.Process(target=decoder_proc, args=(d, a, [f.name for f in fshms], feat_free_qs, dec_q, res_q, ready, stop))
+                dp.start(); decs.append(dp)
+        need = cards + len(decs)
         n_ready, t_w = 0, time.time()
-        while n_ready < cards:
+        while n_ready < need:
             try:
                 ready.get(timeout=1.0); n_ready += 1; continue
             except pyqueue.Empty:
                 pass
-            if any(not w.is_alive() for w in workers) or time.time() - t_w > a.ready_timeout:
-                raise SystemExit(f"worker died or timeout before ready ({n_ready}/{cards} ready)")
-        print(f"{cards} card worker(s) ready ({'mock device' if a.mock_device_ms is not None else 'yolo11m on Spyre'}); source={a.source}", flush=True)
+            if any(not w.is_alive() for w in workers + decs) or time.time() - t_w > a.ready_timeout:
+                raise SystemExit(f"worker died or timeout before ready ({n_ready}/{need} ready)")
+        print(f"{cards} card worker(s) ready ({'mock device' if a.mock_device_ms is not None else a.detector + ' on Spyre'}); "
+              f"detector={a.detector}" + (f", CPU decoder pool={len(decs)} procs x {a.dec_threads} thread(s)" if pool else "") + f"; source={a.source}", flush=True)
 
         def collect():
             while not stop.is_set() or not res_q.empty():
@@ -513,7 +645,8 @@ def main() -> None:
                   "decode": "real ffmpeg decode (real-time paced)" if a.source == "ffmpeg" else "NOT measured (preloaded frames)",
                   "steps": []}
         for N in a.sweep:
-            report["steps"].append(run_step(ctx, a, N, cards, shms, free_qs, job_qs, workers, results, res_lock, busy, video, video_dur))
+            report["steps"].append(run_step(ctx, a, N, cards, shms, free_qs, job_qs, workers, results, res_lock, busy, video, video_dur,
+                                           decs, dec_drops))
             with res_lock:
                 results.clear()
             # restore the free-slot ring (frames still in flight at step end are lost)
@@ -525,6 +658,21 @@ def main() -> None:
                         break
                 for sl in range(a.slots):
                     free_qs[c].put(sl)
+            if pool:                                       # decoder queue + feature slots back to the initial state
+                while True:
+                    try:
+                        dec_q.get_nowait()
+                    except pyqueue.Empty:
+                        break
+                time.sleep(1.0)
+                for c in range(cards):
+                    while True:
+                        try:
+                            feat_free_qs[c].get_nowait()
+                        except pyqueue.Empty:
+                            break
+                    for sl in range(a.feat_slots):
+                        feat_free_qs[c].put(sl)
         ok = [s["cameras"] for s in report["steps"] if s["sla"]["all_cameras_ok"]]
         report["max_cameras_passing_sla_in_sweep"] = max(ok) if ok else 0
         print(f"\nMax cameras passing the SLA in this sweep: {report['max_cameras_passing_sla_in_sweep']} "
@@ -533,11 +681,11 @@ def main() -> None:
         print(f"saved {a.out_dir}/bench_server.json", flush=True)
     finally:
         stop.set()
-        for w in workers:
+        for w in workers + decs:
             w.join(timeout=10)
             if w.is_alive():
                 w.kill()
-        for s in shms:
+        for s in shms + (fshms or []):
             s.close()
             try:
                 s.unlink()
