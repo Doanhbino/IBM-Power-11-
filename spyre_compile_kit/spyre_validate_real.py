@@ -113,6 +113,7 @@ def validate_detector(torch, a, files: list[Path], kind: str) -> tuple[dict, lis
         return x.astype(np.float32)
 
     x0 = prep(imgs[0], "unit")
+    print("  compiling for Spyre (first compile takes minutes)...", flush=True)
     ref, comp = load_pair(torch, slug, a.backend, torch.from_numpy(x0).half().contiguous())
     if kind == "scrfd":
         if a.scrfd_norm == "auto":
@@ -132,7 +133,10 @@ def validate_detector(torch, a, files: list[Path], kind: str) -> tuple[dict, lis
     cos_min, cos_sum, cos_n = {}, {}, {}
     hit_s = tot_s = hit_c = tot_c = 0
     worst, faces = [], []
-    for f, img in zip(files, imgs):
+    t_start = time.time()
+    for k, (f, img) in enumerate(zip(files, imgs)):
+        if k % 10 == 0:
+            print(f"  frame {k}/{len(files)}  ({time.time() - t_start:.0f}s)", flush=True)
         x32 = prep(img, norm)
         with torch.no_grad():
             r_heads = [t.float().numpy() for t in to_list(ref(torch.from_numpy(x32)))]
