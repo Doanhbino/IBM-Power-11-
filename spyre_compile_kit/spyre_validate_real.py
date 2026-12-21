@@ -115,6 +115,34 @@ def matched_ious(a: np.ndarray, b: np.ndarray, by_class: bool) -> list[float]:
     return out
 
 
+def to_orig(det: np.ndarray, r: float, left: int, top: int, off=(0, 0)) -> np.ndarray:
+    """Detections in letterbox pixels -> original image pixels (+ optional crop offset)."""
+    o = det.copy()
+    o[:, [0, 2]] = (det[:, [0, 2]] - left) / r + off[0]
+    o[:, [1, 3]] = (det[:, [1, 3]] - top) / r + off[1]
+    return o
+
+
+def draw_compare(img: np.ndarray, cpu: np.ndarray, spyre: np.ndarray, names: list[str] | None, path: Path, title: str = "") -> None:
+    """Blue = CPU FP32, red = Spyre FP16 (red drawn thinner, on top). Saved as JPEG at <=1600 px wide."""
+    from PIL import Image, ImageDraw
+    im = Image.fromarray(img).convert("RGB")
+    scale = min(1.0, 1600 / im.width)
+    if scale < 1.0:
+        im = im.resize((int(im.width * scale), int(im.height * scale)), Image.BILINEAR)
+    d = ImageDraw.Draw(im)
+    lw = max(2, int(im.width / 500))
+    for dets, col, w, dy in ((cpu, (30, 90, 255), lw + 2, -12), (spyre, (255, 40, 40), lw, 2)):
+        for r in dets:
+            x1, y1, x2, y2 = [float(v) * scale for v in r[:4]]
+            d.rectangle([x1, y1, x2, y2], outline=col, width=w)
+            lab = (names[int(r[5])] if names and int(r[5]) < len(names) else "") + f" {r[4]:.2f}"
+            d.text((x1 + 2, max(y1 + dy, 0)), lab, fill=col)
+    d.text((6, 6), f"{title}  blue=CPU FP32 ({len(cpu)})  red=Spyre FP16 ({len(spyre)})", fill=(255, 255, 0))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    im.save(path, quality=88)
+
+
 def validate_detector(torch, a, files: list[Path], kind: str, ctx: dict | None = None) -> tuple[dict, list]:
     if kind == "yolo11m":
         slug, size, conf = "yolo11m_traffic_spyre_cut", 640, a.conf_yolo
@@ -157,6 +185,7 @@ def validate_detector(torch, a, files: list[Path], kind: str, ctx: dict | None =
     hit_s = tot_s = hit_c = tot_c = 0
     worst, faces = [], []
     per_cls: dict = {}   # class id -> [cpu_n, spyre_n, cpu_found_in_spyre, spyre_found_in_cpu]
+    drawn = 0
     t_start = time.time()
     for k, (f, img) in enumerate(zip(files, imgs)):
         if k % 10 == 0:
@@ -171,6 +200,11 @@ def validate_detector(torch, a, files: list[Path], kind: str, ctx: dict | None =
         frames_below += int(any(cosine(r, s) < a.gate_cos for r, s in zip(r_heads, s_heads)))
         det_r = postprocess(dec(r_heads), conf, a.iou)
         det_s = postprocess(dec(s_heads), conf, a.iou)
+        if a.draw and drawn < a.draw_max and (len(det_r) or len(det_s) or k % 10 == 0):
+            lr, ll, lt = lb_info(img.shape[0], img.shape[1], size)
+            draw_compare(img, to_orig(det_r, lr, ll, lt), to_orig(det_s, lr, ll, lt),
+                         YOLO_CLASSES if kind == "yolo11m" else ["face"], Path(a.draw) / kind / f"{f.stem}.jpg", f"{kind} {f.name}")
+            drawn += 1
         h1, t1 = match_stats(det_s, det_r, by_class=(kind == "yolo11m"))
         h2, t2 = match_stats(det_r, det_s, by_class=(kind == "yolo11m"))
         ious += matched_ious(det_r, det_s, by_class=(kind == "yolo11m"))
@@ -263,6 +297,7 @@ def validate_plate(torch, a, ctx: dict) -> dict:
     ious: list[float] = []
     hit_c = tot_c = hit_s = tot_s = 0
     plates = []
+    per_img: dict = {}     # id(img) -> [img, cpu boxes, spyre boxes] in original pixels
     t_start = time.time()
     for k, (img, c, org) in enumerate(crops):
         if k % 20 == 0:
@@ -280,12 +315,18 @@ def validate_plate(torch, a, ctx: dict) -> dict:
         hit_c += h2; tot_c += t2; hit_s += h1; tot_s += t1
         ious += matched_ious(det_r, det_s, True)
         r, left, top = lb_info(c.shape[0], c.shape[1], size)
+        if a.draw:
+            e = per_img.setdefault(id(img), [img, [], []])
+            e[1] += list(to_orig(det_r, r, left, top, org)); e[2] += list(to_orig(det_s, r, left, top, org))
         for d in det_r:
             box = ((d[0] - left) / r + org[0], (d[1] - top) / r + org[1], (d[2] - left) / r + org[0], (d[3] - top) / r + org[1])
             pc, _ = crop_box(img, box, 0.08)
             if pc is not None:
                 plates.append(pc)
     ctx["plates"] = plates
+    if a.draw:
+        for n_, (img, cp, sp) in enumerate(sorted(per_img.values(), key=lambda e: -len(e[1]))[: a.draw_max]):
+            draw_compare(img, np.array(cp).reshape(-1, 6), np.array(sp).reshape(-1, 6), ["plate"], Path(a.draw) / "plate" / f"frame_{n_:03d}.jpg", "plate")
     rep = {"model": slug, "vehicle_crops": len(crops), "head_cosine_min": {str(i): round(v, 6) for i, v in cos_min.items()},
            "plates": {"cpu_total": tot_c, "spyre_total": tot_s,
                       "cpu_found_in_spyre": round(hit_c / tot_c, 4) if tot_c else None,
@@ -444,6 +485,8 @@ def main() -> None:
     ap.add_argument("--max-crops", type=int, default=60, help="vehicle crops fed to the plate detector")
     ap.add_argument("--max-plates", type=int, default=64, help="plate crops fed to OCR")
     ap.add_argument("--ocr-batch", type=int, default=8)
+    ap.add_argument("--draw", default=None, help="directory: save frames with CPU (blue) vs Spyre (red) boxes, under <dir>/<model>/")
+    ap.add_argument("--draw-max", type=int, default=40, help="max annotated images per model")
     ap.add_argument("--save-crops", default=None, help="directory: write the OCR input crops (mismatches are tagged) for visual inspection")
     ap.add_argument("--charset", default=None, help="string where character i is class id i of the OCR (optional; else ids are printed)")
     ap.add_argument("--gate-cos", type=float, default=0.999, help="cosine gate for class-score heads / embeddings")
