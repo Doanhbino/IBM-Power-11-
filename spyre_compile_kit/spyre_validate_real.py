@@ -348,10 +348,21 @@ def validate_ocr(torch, a, ctx: dict) -> dict:
                    "spyre_vs_cpu_fast_decoder (Spyre encoder only)": round(same(cpu_fast_ids, sp_ids), 4),
                    "spyre_vs_core (total)": round(same(ref_ids, sp_ids), 4)}
     mism = [i for i in range(n) if ocr_tokens(ref_ids[i]) != ocr_tokens(sp_ids[i])]
-    # confidence of the CPU decoding on mismatching plates vs all plates: low = near-ties, i.e. fragile greedy decoding
-    conf_min_all = ref_scores.min(1)
-    attribution["min_step_prob_cpu_all_plates_median"] = round(float(np.median(conf_min_all)), 3)
-    attribution["min_step_prob_cpu_on_mismatches"] = [round(float(conf_min_all[i]), 3) for i in mism]
+    # CPU decoding confidence per plate over the REAL character steps only (class 32 = padding steps excluded)
+    conf = np.array([float(ref_scores[i][ref_ids[i] != 32].min()) if (ref_ids[i] != 32).any() else 0.0 for i in range(n)])
+    attribution["cpu_min_char_prob_quartiles(25/50/75)"] = [round(float(np.percentile(conf, q)), 3) for q in (25, 50, 75)]
+    attribution["cpu_min_char_prob_on_mismatches"] = [round(float(conf[i]), 3) for i in mism]
+    by_conf = {}
+    for thr in (0.5, 0.7, 0.9):
+        idx = [i for i in range(n) if conf[i] >= thr]
+        by_conf[f"min_char_prob>={thr}"] = {"plates": len(idx),
+                                             "exact_match": round(same(ref_ids[idx], sp_ids[idx]), 4) if idx else None}
+    attribution["exact_match_by_cpu_confidence"] = by_conf
+    if a.save_crops:
+        out_dir = Path(a.save_crops); out_dir.mkdir(parents=True, exist_ok=True)
+        for i, im in enumerate(imgs):
+            Image.fromarray(im).resize((320, 256), Image.BICUBIC).save(out_dir / f"plate_{i:03d}{'_MISMATCH' if i in mism else ''}.png")
+        attribution["crops_saved_to"] = str(out_dir)
     exact = float(np.mean([ocr_tokens(r) == ocr_tokens(s) for r, s in zip(ref_ids, sp_ids)]))
     pos_acc = float((ref_ids == sp_ids).mean())
     def text(row):
@@ -363,7 +374,7 @@ def validate_ocr(torch, a, ctx: dict) -> dict:
            "encoder_feature_cosine": {"min": round(min(fcos), 6), "mean": round(float(np.mean(fcos)), 6)},
            "attribution": attribution,
            "sequence_exact_match": round(exact, 4), "per_position_accuracy": round(pos_acc, 4),
-           "mismatches": [{"cpu_fp32": text(r), "spyre": text(s)} for r, s in zip(ref_ids, sp_ids) if ocr_tokens(r) != ocr_tokens(s)][:10],
+           "mismatches": [{"plate_index": i, "cpu_fp32": text(ref_ids[i]), "spyre": text(sp_ids[i])} for i in mism][:10],
            "samples": samples,
            "note": "plate crops come from the CPU detector on real frames; no ground-truth text, so this measures Spyre vs CPU, not absolute OCR accuracy"
                    + ("" if a.charset else "; no --charset given, tokens are class ids")}
@@ -433,6 +444,7 @@ def main() -> None:
     ap.add_argument("--max-crops", type=int, default=60, help="vehicle crops fed to the plate detector")
     ap.add_argument("--max-plates", type=int, default=64, help="plate crops fed to OCR")
     ap.add_argument("--ocr-batch", type=int, default=8)
+    ap.add_argument("--save-crops", default=None, help="directory: write the OCR input crops (mismatches are tagged) for visual inspection")
     ap.add_argument("--charset", default=None, help="string where character i is class id i of the OCR (optional; else ids are printed)")
     ap.add_argument("--gate-cos", type=float, default=0.999, help="cosine gate for class-score heads / embeddings")
     ap.add_argument("--gate-iou", type=float, default=0.98, help="mean IoU between matched CPU and Spyre boxes (proposed, PO to confirm)")
