@@ -1,0 +1,246 @@
+{
+  "config": {
+    "video": "/tmp/claude-1000/s/150058648672/scratchpad/sub/cam_720p_h265.mp4",
+    "detector": "yolo11m",
+    "decoder_onnx": "decoder_cut.onnx",
+    "dec_procs": 0,
+    "feat_slots": 4,
+    "dec_threads": 1,
+    "ffmpeg": "ffmpeg",
+    "ffmpeg_libs": null,
+    "source": "ffmpeg",
+    "frames": null,
+    "preload": 30,
+    "sweep": [
+      12
+    ],
+    "cards": 8,
+    "fps": 5.0,
+    "seconds": 25.0,
+    "warmup": 8.0,
+    "slo_ms": 1000.0,
+    "max_drop": 0.05,
+    "slots": 8,
+    "ff_threads": 1,
+    "ff_filter_threads": 0,
+    "threads": 2,
+    "extra_cpu_ms": 0.0,
+    "stagger": 1.7,
+    "spawn_gap": 0.05,
+    "conf": 0.25,
+    "iou": 0.45,
+    "backend": "sendnn",
+    "warmup_frames": 5,
+    "ready_timeout": 900.0,
+    "mock_device_ms": 16.0,
+    "out_dir": "results_run/bench_server"
+  },
+  "host": {
+    "logical_cpus": 12
+  },
+  "decode": "real ffmpeg decode (real-time paced)",
+  "steps": [
+    {
+      "cameras": 12,
+      "cameras_started": 12,
+      "target_fps_per_camera": 5.0,
+      "seconds": 25.0,
+      "target_total_fps": 60.0,
+      "processed_total_fps": 59.5,
+      "processed_vs_target_pct": 99.2,
+      "capture_total_fps": 60.0,
+      "decoder_not_realtime_cameras": [],
+      "queue_drops_total": 0,
+      "decoder_pool_drops_total": null,
+      "latency_ms": {
+        "p50": 20.8,
+        "p95": 23.7,
+        "p99": 25.5
+      },
+      "stage_ms": {
+        "queue_wait_ms_p50": 0.4,
+        "convert_ms_p50": 4.32,
+        "device_ms_p50": 16.07,
+        "cpu_post_ms_p50": 0.0
+      },
+      "per_card": [
+        {
+          "card": 0,
+          "fps": 10.0,
+          "device_busy_pct": 16.1
+        },
+        {
+          "card": 1,
+          "fps": 9.9,
+          "device_busy_pct": 16.1
+        },
+        {
+          "card": 2,
+          "fps": 9.9,
+          "device_busy_pct": 16.1
+        },
+        {
+          "card": 3,
+          "fps": 9.9,
+          "device_busy_pct": 16.1
+        },
+        {
+          "card": 4,
+          "fps": 5.0,
+          "device_busy_pct": 8.0
+        },
+        {
+          "card": 5,
+          "fps": 5.0,
+          "device_busy_pct": 8.0
+        },
+        {
+          "card": 6,
+          "fps": 5.0,
+          "device_busy_pct": 8.0
+        },
+        {
+          "card": 7,
+          "fps": 5.0,
+          "device_busy_pct": 8.0
+        }
+      ],
+      "cpu": {
+        "logical_cpus": 12,
+        "busy_logical_cpus_mean": 2.25,
+        "busy_logical_cpus_max": 3.44,
+        "busy_pct_of_all": 18.7,
+        "physical_cores_consumed_from_purr": null,
+        "lpar": {},
+        "per_numa_busy_pct": {
+          "node0": 18.7
+        },
+        "cores_by_group": {
+          "ffmpeg_decode": 1.05,
+          "camera_feeders": 0.06,
+          "card_workers": 0.3,
+          "bench_main": 0.0
+        },
+        "note": "cores = CPU-seconds per second (logical CPUs; with SMT8, physical cores needed are lower)"
+      },
+      "ram_available_change_mb": 16.3,
+      "sla": {
+        "fps_min_pct_of_target": 95,
+        "p95_max_ms": 1000.0,
+        "cameras_ok": 12,
+        "all_cameras_ok": true
+      },
+      "per_camera": [
+        {
+          "cam": 0,
+          "card": 0,
+          "capture_fps": 5.0,
+          "processed_fps": 5.0,
+          "queue_drops": 0,
+          "p95_ms": 22.7,
+          "ok": true
+        },
+        {
+          "cam": 1,
+          "card": 1,
+          "capture_fps": 5.0,
+          "processed_fps": 4.92,
+          "queue_drops": 0,
+          "p95_ms": 24.9,
+          "ok": true
+        },
+        {
+          "cam": 2,
+          "card": 2,
+          "capture_fps": 5.0,
+          "processed_fps": 4.92,
+          "queue_drops": 0,
+          "p95_ms": 23.2,
+          "ok": true
+        },
+        {
+          "cam": 3,
+          "card": 3,
+          "capture_fps": 5.0,
+          "processed_fps": 4.96,
+          "queue_drops": 0,
+          "p95_ms": 22.9,
+          "ok": true
+        },
+        {
+          "cam": 4,
+          "card": 4,
+          "capture_fps": 5.0,
+          "processed_fps": 5.0,
+          "queue_drops": 0,
+          "p95_ms": 22.7,
+          "ok": true
+        },
+        {
+          "cam": 5,
+          "card": 5,
+          "capture_fps": 5.0,
+          "processed_fps": 4.96,
+          "queue_drops": 0,
+          "p95_ms": 22.8,
+          "ok": true
+        },
+        {
+          "cam": 6,
+          "card": 6,
+          "capture_fps": 5.0,
+          "processed_fps": 4.96,
+          "queue_drops": 0,
+          "p95_ms": 24.0,
+          "ok": true
+        },
+        {
+          "cam": 7,
+          "card": 7,
+          "capture_fps": 5.0,
+          "processed_fps": 4.96,
+          "queue_drops": 0,
+          "p95_ms": 23.9,
+          "ok": true
+        },
+        {
+          "cam": 8,
+          "card": 0,
+          "capture_fps": 5.0,
+          "processed_fps": 5.0,
+          "queue_drops": 0,
+          "p95_ms": 23.5,
+          "ok": true
+        },
+        {
+          "cam": 9,
+          "card": 1,
+          "capture_fps": 5.0,
+          "processed_fps": 4.96,
+          "queue_drops": 0,
+          "p95_ms": 22.0,
+          "ok": true
+        },
+        {
+          "cam": 10,
+          "card": 2,
+          "capture_fps": 5.0,
+          "processed_fps": 4.96,
+          "queue_drops": 0,
+          "p95_ms": 23.1,
+          "ok": true
+        },
+        {
+          "cam": 11,
+          "card": 3,
+          "capture_fps": 5.0,
+          "processed_fps": 4.92,
+          "queue_drops": 0,
+          "p95_ms": 23.7,
+          "ok": true
+        }
+      ]
+    }
+  ],
+  "max_cameras_passing_sla_in_sweep": 12
+}
