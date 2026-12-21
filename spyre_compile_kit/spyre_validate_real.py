@@ -115,6 +115,80 @@ def matched_ious(a: np.ndarray, b: np.ndarray, by_class: bool) -> list[float]:
     return out
 
 
+def load_gt(label_dir: Path, f: Path, h: int, w: int) -> np.ndarray:
+    """YOLO txt (class cx cy w h, normalised) -> [M,5] x1,y1,x2,y2,cls in pixels. Missing file = no objects."""
+    t = Path(label_dir) / (f.stem + ".txt")
+    rows = []
+    if t.is_file():
+        for line in t.read_text().splitlines():
+            v = line.split()
+            if len(v) >= 5:
+                c, cx, cy, bw, bh = int(float(v[0])), *(float(x) for x in v[1:5])
+                rows.append([(cx - bw / 2) * w, (cy - bh / 2) * h, (cx + bw / 2) * w, (cy + bh / 2) * h, c])
+    return np.array(rows, dtype=np.float32).reshape(-1, 5)
+
+
+def _match_image(pred: np.ndarray, gt: np.ndarray, thr: float):
+    """Greedy matching in descending score; returns scores and tp flags of pred sorted by score (desc)."""
+    order = np.argsort(-pred[:, 4])
+    tp = np.zeros(len(order), dtype=bool)
+    used = np.zeros(len(gt), dtype=bool)
+    for k, i in enumerate(order):
+        if not len(gt):
+            break
+        ious = iou_one_to_many(pred[i, :4], gt[:, :4])
+        ious[used] = -1
+        j = int(ious.argmax())
+        if ious[j] >= thr:
+            tp[k] = True; used[j] = True
+    return pred[order, 4], tp
+
+
+def det_metrics(preds: list, gts: list, ncls: int, conf: float, names: list[str] | None = None) -> dict:
+    """preds[i]: [N,6] (x1,y1,x2,y2,score,cls) low-confidence detections; gts[i]: [M,5].
+    Per class: AP@0.5 and AP@0.5:0.95 (COCO 101-point), plus precision/recall/F1 at score>=conf, IoU 0.5."""
+    thrs = np.arange(0.5, 0.96, 0.05)
+    out: dict = {}
+    for c in range(ncls):
+        key = names[c] if names else str(c)
+        n_gt = int(sum((g[:, 4] == c).sum() for g in gts))
+        n_pred = int(sum((p[:, 5] == c).sum() for p in preds))
+        if n_gt == 0:
+            out[key] = {"gt": 0, "pred": n_pred, "note": "no reference/ground-truth objects of this class"}
+            continue
+        aps, pr50 = [], (0, 0, n_gt)
+        for ti, thr in enumerate(thrs):
+            scores, tps = [], []
+            for p, g in zip(preds, gts):
+                pc, gc = p[p[:, 5] == c], g[g[:, 4] == c]
+                if len(pc):
+                    sc, tp = _match_image(pc, gc, thr)
+                    scores.append(sc); tps.append(tp)
+            ap = 0.0
+            if scores:
+                sc, tp = np.concatenate(scores), np.concatenate(tps)
+                o = np.argsort(-sc, kind="stable"); sc, tp = sc[o], tp[o]
+                ctp, cfp = np.cumsum(tp), np.cumsum(~tp)
+                rec, prec = ctp / n_gt, ctp / np.maximum(ctp + cfp, 1e-9)
+                prec = np.maximum.accumulate(prec[::-1])[::-1]
+                idx = np.searchsorted(rec, np.linspace(0, 1, 101), side="left")
+                ap = float(np.mean([prec[i] if i < len(prec) else 0.0 for i in idx]))
+                if ti == 0:
+                    keep = sc >= conf
+                    tpk, fpk = int(tp[keep].sum()), int((~tp[keep]).sum())
+                    pr50 = (tpk, fpk, n_gt - tpk)
+            aps.append(ap)
+        tpk, fpk, fnk = pr50
+        P = tpk / max(tpk + fpk, 1); R = tpk / max(tpk + fnk, 1)
+        out[key] = {"gt": n_gt, "pred_at_conf": tpk + fpk, "precision": round(P, 4), "recall": round(R, 4),
+                    "f1": round(2 * P * R / max(P + R, 1e-9), 4), "ap50": round(aps[0], 4), "ap50_95": round(float(np.mean(aps)), 4)}
+    valid = [v for v in out.values() if "ap50" in v]
+    if valid:
+        out["_mean_over_classes_with_gt"] = {k: round(float(np.mean([v[k] for v in valid])), 4)
+                                             for k in ("precision", "recall", "f1", "ap50", "ap50_95")}
+    return out
+
+
 def to_orig(det: np.ndarray, r: float, left: int, top: int, off=(0, 0)) -> np.ndarray:
     """Detections in letterbox pixels -> original image pixels (+ optional crop offset)."""
     o = det.copy()
@@ -186,6 +260,9 @@ def validate_detector(torch, a, files: list[Path], kind: str, ctx: dict | None =
     worst, faces = [], []
     per_cls: dict = {}   # class id -> [cpu_n, spyre_n, cpu_found_in_spyre, spyre_found_in_cpu]
     drawn = 0
+    ncls = len(YOLO_CLASSES) if kind == "yolo11m" else 1
+    names_m = YOLO_CLASSES if kind == "yolo11m" else ["face"]
+    ev_cpu, ev_sp, ev_ref, ev_gt = [], [], [], []       # per image, original pixels
     t_start = time.time()
     for k, (f, img) in enumerate(zip(files, imgs)):
         if k % 10 == 0:
@@ -200,6 +277,13 @@ def validate_detector(torch, a, files: list[Path], kind: str, ctx: dict | None =
         frames_below += int(any(cosine(r, s) < a.gate_cos for r, s in zip(r_heads, s_heads)))
         det_r = postprocess(dec(r_heads), conf, a.iou)
         det_s = postprocess(dec(s_heads), conf, a.iou)
+        lr, ll, lt = lb_info(img.shape[0], img.shape[1], size)
+        lo_r = postprocess(dec(r_heads), a.conf_eval, a.iou); lo_s = postprocess(dec(s_heads), a.conf_eval, a.iou)
+        ev_cpu.append(to_orig(lo_r, lr, ll, lt)); ev_sp.append(to_orig(lo_s, lr, ll, lt))
+        ref_o = to_orig(det_r, lr, ll, lt)
+        ev_ref.append(np.concatenate([ref_o[:, :4], ref_o[:, 5:6]], 1).astype(np.float32))
+        if a.gt:
+            ev_gt.append(load_gt(Path(a.gt), f, img.shape[0], img.shape[1]))
         if a.draw and drawn < a.draw_max and (len(det_r) or len(det_s) or k % 10 == 0):
             lr, ll, lt = lb_info(img.shape[0], img.shape[1], size)
             draw_compare(img, to_orig(det_r, lr, ll, lt), to_orig(det_s, lr, ll, lt),
@@ -249,6 +333,18 @@ def validate_detector(torch, a, files: list[Path], kind: str, ctx: dict | None =
         print("  per class (cpu / spyre / cpu found in spyre / spyre found in cpu):", flush=True)
         for name, v in rep["per_class"].items():
             print(f"    {name:18s} {v['cpu']:4d} / {v['spyre']:4d} / {v['cpu_found_in_spyre']:4d} / {v['spyre_found_in_cpu']:4d}", flush=True)
+    # --- evaluation metrics -------------------------------------------------------------------------------------
+    rep["metrics_spyre_vs_cpu_reference"] = {
+        "meaning": "CPU FP32 detections at the operating threshold are used as ground truth; low-confidence Spyre detections ranked for AP",
+        **det_metrics(ev_sp, ev_ref, ncls, conf, names_m)}
+    mm = rep["metrics_spyre_vs_cpu_reference"].get("_mean_over_classes_with_gt")
+    if a.gt:
+        m_cpu = det_metrics(ev_cpu, ev_gt, ncls, conf, names_m)
+        m_sp = det_metrics(ev_sp, ev_gt, ncls, conf, names_m)
+        rep["metrics_vs_ground_truth"] = {"labels": a.gt, "cpu_fp32": m_cpu, "spyre_fp16": m_sp}
+        a_c, a_s = m_cpu.get("_mean_over_classes_with_gt"), m_sp.get("_mean_over_classes_with_gt")
+        if a_c and a_s:
+            rep["metrics_vs_ground_truth"]["delta_spyre_minus_cpu"] = {k: round(a_s[k] - a_c[k], 4) for k in a_c}
     gate = a.gate_det if kind == "yolo11m" else a.gate_face
     rep["gates"] = {
         f"class_head_cosine_min>={a.gate_cos}": "PASS" if min(v for i, v in cos_min.items() if is_cls(i)) >= a.gate_cos else "FAIL",
@@ -257,6 +353,11 @@ def validate_detector(torch, a, files: list[Path], kind: str, ctx: dict | None =
         f"cpu_found_in_spyre>={gate}": ("n/a (no CPU detections: use frames with objects)" if not tot_c else
                                          "PASS" if hit_c / tot_c >= gate else "FAIL"),
     }
+    if mm:
+        rep["gates"][f"map50_vs_cpu>={a.gate_map}"] = "PASS" if mm["ap50"] >= a.gate_map else "FAIL"
+    if a.gt and "delta_spyre_minus_cpu" in rep.get("metrics_vs_ground_truth", {}):
+        d = rep["metrics_vs_ground_truth"]["delta_spyre_minus_cpu"]["ap50"]
+        rep["gates"][f"gt_map50_drop_spyre_vs_cpu<={a.gate_map_drop}"] = "PASS" if -d <= a.gate_map_drop else "FAIL"
     return rep, faces
 
 
@@ -489,6 +590,11 @@ def main() -> None:
     ap.add_argument("--draw-max", type=int, default=40, help="max annotated images per model")
     ap.add_argument("--save-crops", default=None, help="directory: write the OCR input crops (mismatches are tagged) for visual inspection")
     ap.add_argument("--charset", default=None, help="string where character i is class id i of the OCR (optional; else ids are printed)")
+    ap.add_argument("--gt", default=None, help="directory of YOLO-format label txt (one per image stem, normalised class cx cy w h; "
+                    "class ids = model class ids; scrfd: 0=face) -> absolute precision/recall/mAP for CPU and Spyre")
+    ap.add_argument("--conf-eval", type=float, default=0.05, help="low score threshold used to rank detections for AP")
+    ap.add_argument("--gate-map", type=float, default=0.98, help="Spyre mAP@0.5 against the CPU reference (proposed)")
+    ap.add_argument("--gate-map-drop", type=float, default=0.01, help="max mAP@0.5 drop Spyre vs CPU against real labels (proposed)")
     ap.add_argument("--gate-cos", type=float, default=0.999, help="cosine gate for class-score heads / embeddings")
     ap.add_argument("--gate-iou", type=float, default=0.98, help="mean IoU between matched CPU and Spyre boxes (proposed, PO to confirm)")
     ap.add_argument("--gate-det", type=float, default=0.98)

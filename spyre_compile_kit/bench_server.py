@@ -1,0 +1,492 @@
+#!/usr/bin/env python3
+"""Server-level performance benchmark: how many cameras does ONE server (CPU + N Spyre cards) sustain within the SLA?
+
+Pipeline per simulated camera (all real work, nothing faked except the video source being a looping file):
+  ffmpeg decode (real-time paced, H.264/H.265, full resolution) -> fps filter (AI rate) -> scale+letterbox 640x640 (ffmpeg)
+  -> shared-memory ring of the target card (frame DROPPED if the ring is full: overload behaviour)
+  -> card worker: uint8->fp16 CHW, yolo11m on Spyre (forward + copy), CPU DFL/anchor decode + NMS  [--extra-cpu-ms emulates tracking etc.]
+Cameras are spread round-robin over the cards; one worker process per card.
+
+Metrics per step (N cameras): capture fps (decoder keeping real time?), processed fps, queue drops, end-to-end latency
+p50/p95/p99 and per-stage medians, per-card fps + busy %, CPU (total, per NUMA node, per process group: ffmpeg / camera feeders /
+card workers), RAM, and PASS/FAIL against the SLA. `--sweep 8 16 24 32` runs several camera counts without recompiling.
+
+Latency = from the moment a decoded+resized frame is available to the moment its detections are ready (camera network /
+RTSP jitter and tracking/business logic are NOT included, unless --extra-cpu-ms).
+
+Run inside the vllm-spyre container (needs ffmpeg there for real decode; else `--source frames DIR` = preloaded frames, decode cost NOT measured):
+  python3 bench_server.py --video /workspace/spyre_compile_kit/cam.mp4 --cards 8 --sweep 16 32 48 --fps 5 --seconds 40
+  python3 bench_server.py --mock-device-ms 16 --cards 2 --video cam.mp4 --sweep 4   # no Spyre/torch: plumbing + decode cost only
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import multiprocessing as mp
+import os
+import queue as pyqueue
+import random
+import shutil
+import statistics
+import subprocess
+import sys
+import threading
+import time
+from multiprocessing import shared_memory
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+SIZE = 640
+FRAME_BYTES = SIZE * SIZE * 3
+CARDS = ["0484:80:00.0", "0483:70:00.0", "0482:60:00.0", "0481:50:00.0",
+         "0485:90:00.0", "0486:a0:00.0", "0182:60:00.0", "0181:50:00.0"]
+TICKS = os.sysconf("SC_CLK_TCK")
+
+
+# ----------------------------------------------------------------------------------------------- environment helpers
+def card_env(bdf: str) -> dict:
+    out = subprocess.run(["bash", "-c", f"cd {HERE} && source spyre_env.sh {bdf} >/dev/null && env -0"],
+                         capture_output=True, check=True).stdout.decode()
+    return dict(kv.split("=", 1) for kv in out.split("\0") if "=" in kv)
+
+
+def pct(v, q: float) -> float:
+    s = sorted(v)
+    return s[min(len(s) - 1, int(round(q / 100 * (len(s) - 1))))] if s else float("nan")
+
+
+# ----------------------------------------------------------------------------------------------- camera feeder process
+def camera_proc(cam: int, card: int, a, video: str | None, frames_dir: str | None, shm_name: str, free_q, job_q,
+                stop, started, ffpids, captured, dropped, offset_s: float):
+    shm = shared_memory.SharedMemory(name=shm_name)
+    ring = np.ndarray((a.slots, SIZE, SIZE, 3), dtype=np.uint8, buffer=shm.buf)
+    proc = None
+    try:
+        if video:
+            vf = (f"fps={a.fps},scale={SIZE}:-2:flags=bilinear,pad={SIZE}:{SIZE}:(ow-iw)/2:(oh-ih)/2:color=0x727272")
+            cmd = ["ffmpeg", "-v", "error", "-nostdin", "-re", "-stream_loop", "-1"]
+            if offset_s > 0:
+                cmd += ["-ss", f"{offset_s:.2f}"]
+            cmd += ["-threads", str(a.ff_threads), "-i", video, "-vf", vf, "-an", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+            ffpids[cam] = proc.pid
+            buf = bytearray(FRAME_BYTES)
+            mv = memoryview(buf)
+            def next_frame():
+                got = 0
+                while got < FRAME_BYTES:
+                    n = proc.stdout.readinto(mv[got:])
+                    if not n:
+                        return None
+                    got += n
+                return np.frombuffer(buf, np.uint8).reshape(SIZE, SIZE, 3)
+        else:
+            from PIL import Image
+            files = sorted(p for p in Path(frames_dir).iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png"))
+            pre = []
+            for f in files[: a.preload]:
+                im = Image.open(f).convert("RGB")
+                r = SIZE / max(im.width, im.height)
+                im = im.resize((int(im.width * r), int(im.height * r)), Image.BILINEAR)
+                c = Image.new("RGB", (SIZE, SIZE), (114, 114, 114)); c.paste(im, ((SIZE - im.width) // 2, (SIZE - im.height) // 2))
+                pre.append(np.asarray(c))
+            state = {"i": random.randrange(len(pre)), "next": time.time()}
+            def next_frame():
+                state["next"] += 1.0 / a.fps
+                dt = state["next"] - time.time()
+                if dt > 0:
+                    time.sleep(dt)
+                state["i"] = (state["i"] + 1) % len(pre)
+                return pre[state["i"]]
+        started[cam] = 1
+        while not stop.is_set():
+            fr = next_frame()
+            if fr is None:
+                break
+            t_cap = time.time()
+            captured[cam] += 1
+            try:
+                slot = free_q.get_nowait()
+            except pyqueue.Empty:
+                dropped[cam] += 1
+                continue
+            ring[slot][:] = fr
+            job_q.put((slot, cam, t_cap))
+    finally:
+        if proc is not None:
+            proc.kill()
+            proc.wait()
+        shm.close()
+
+
+# ----------------------------------------------------------------------------------------------- card worker process
+def worker_proc(idx: int, env: dict, a, shm_name: str, free_q, job_q, res_q, ready, stop, busy):
+    os.environ.update(env)
+    wd = Path(f"/tmp/bench_server_cwd_{os.getpid()}_{idx}"); wd.mkdir(parents=True, exist_ok=True); os.chdir(wd)
+    for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[k] = str(a.threads)
+    shm = shared_memory.SharedMemory(name=shm_name)
+    ring = np.ndarray((a.slots, SIZE, SIZE, 3), dtype=np.uint8, buffer=shm.buf)
+    sys.path.insert(0, str(HERE))
+    comp = post = None
+    if a.mock_device_ms is None:
+        import importlib.util
+        import torch
+        torch.set_num_threads(a.threads)
+        if a.backend == "sendnn":
+            import torch_sendnn  # noqa: F401
+        from spyre_run_yolo11m_cut import postprocess
+        from yolo11m_head_decode import decode_heads
+        post = lambda heads: postprocess(decode_heads(heads), a.conf, a.iou)  # noqa: E731
+        mdir = HERE / "models" / "yolo11m_traffic_spyre_cut"
+        spec = importlib.util.spec_from_file_location("spyre_gen_yolo11m", str(mdir / "model.py"))
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        model = mod.load_model(weights_path=mdir / "weights_fp16.pt", device="cpu").eval()
+        x0 = torch.from_numpy(np.random.default_rng(idx).random((1, 3, SIZE, SIZE), dtype=np.float32)).half().contiguous()
+        for attempt in range(1, 4):
+            try:
+                torch._dynamo.reset()
+                comp = torch.compile(model, backend=a.backend, dynamic=False)
+                with torch.no_grad():
+                    for _ in range(a.warmup_frames):
+                        comp(x0)
+                break
+            except Exception as e:  # noqa: BLE001
+                print(f"worker {idx}: compile attempt {attempt}: {str(e).splitlines()[-1][:140]}", file=sys.stderr, flush=True)
+                if attempt == 3:
+                    raise
+                time.sleep(3)
+    ready.put(idx)
+    out, t_flush = [], time.time()
+    scale = np.float32(1.0 / 255.0)
+    while not stop.is_set():
+        try:
+            slot, cam, t_cap = job_q.get(timeout=0.2)
+        except pyqueue.Empty:
+            continue
+        t0 = time.time()
+        x = (ring[slot].transpose(2, 0, 1).astype(np.float32) * scale).astype(np.float16)[None]
+        x = np.ascontiguousarray(x)
+        free_q.put(slot)                                   # frame copied out: ring slot can be reused
+        t1 = time.time()
+        if comp is None:
+            time.sleep(a.mock_device_ms / 1000.0)
+            t2 = time.time()
+        else:
+            with torch.no_grad():
+                o = comp(torch.from_numpy(x))
+            heads = [t.detach().cpu().float().numpy() for t in o]
+            t2 = time.time()
+            post(heads)
+        if a.extra_cpu_ms:
+            end = time.perf_counter() + a.extra_cpu_ms / 1000.0
+            while time.perf_counter() < end:
+                pass
+        t3 = time.time()
+        busy[idx] += (t2 - t1)
+        out.append((cam, idx, t_cap, t0, t1, t2, t3))
+        if t3 - t_flush > 0.5:
+            res_q.put(out); out, t_flush = [], t3
+    if out:
+        res_q.put(out)
+    shm.close()
+
+
+# ----------------------------------------------------------------------------------------------- /proc sampling
+def read_cpu() -> dict[int, tuple[int, int]]:
+    cpus = {}
+    for line in Path("/proc/stat").read_text().splitlines():
+        if line.startswith("cpu") and line[3].isdigit():
+            f = line.split()
+            v = list(map(int, f[1:9]))
+            idle = v[3] + v[4]
+            cpus[int(f[0][3:])] = (sum(v), idle)
+    return cpus
+
+
+def numa_map() -> dict[int, list[int]]:
+    out = {}
+    for d in sorted(Path("/sys/devices/system/node").glob("node[0-9]*")):
+        cpus = []
+        for part in (d / "cpulist").read_text().strip().split(","):
+            if part:
+                lo, _, hi = part.partition("-")
+                cpus += list(range(int(lo), int(hi or lo) + 1))
+        out[int(d.name[4:])] = cpus
+    return out
+
+
+def proc_ticks(pids) -> int:
+    t = 0
+    for p in pids:
+        try:
+            f = Path(f"/proc/{p}/stat").read_text().rsplit(")", 1)[1].split()
+            t += int(f[11]) + int(f[12])
+        except (OSError, IndexError, ValueError):
+            pass
+    return t
+
+
+def meminfo() -> dict:
+    m = {}
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        k, v = line.split(":")
+        m[k] = int(v.split()[0])
+    return m
+
+
+class Sampler(threading.Thread):
+    def __init__(self, groups: dict):
+        super().__init__(daemon=True)
+        self.groups, self.stop_ev, self.samples = groups, threading.Event(), []
+
+    def run(self):
+        prev, pt = read_cpu(), {g: proc_ticks(p()) for g, p in self.groups.items()}
+        t_prev = time.time()
+        while not self.stop_ev.wait(1.0):
+            cur, now = read_cpu(), time.time()
+            ct = {g: proc_ticks(p()) for g, p in self.groups.items()}
+            dt = max(now - t_prev, 1e-6)
+            busy = {c: 1 - (cur[c][1] - prev[c][1]) / max(cur[c][0] - prev[c][0], 1) for c in cur if c in prev}
+            self.samples.append({"t": now, "cpu_busy": busy,
+                                 "group_cores": {g: (ct[g] - pt[g]) / TICKS / dt for g in ct},
+                                 "mem_avail_kb": meminfo()["MemAvailable"]})
+            prev, pt, t_prev = cur, ct, now
+
+
+# ----------------------------------------------------------------------------------------------- benchmark driver
+def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results, res_lock, busy, video, video_dur) -> dict:
+    stop = ctx.Event()
+    started = ctx.Array("i", N, lock=False)
+    ffpids = ctx.Array("i", N, lock=False)
+    captured = ctx.Array("q", N, lock=False)
+    dropped = ctx.Array("q", N, lock=False)
+    procs = []
+    for cam in range(N):
+        off = (cam * a.stagger) % max(video_dur - 1.0, 1.0) if video and video_dur else 0.0
+        p = ctx.Process(target=camera_proc, args=(cam, cam % cards, a, video, a.frames, shms[cam % cards].name, free_qs[cam % cards],
+                                                   job_qs[cam % cards], stop, started, ffpids, captured, dropped, off))
+        p.start(); procs.append(p); time.sleep(a.spawn_gap)
+    t_wait = time.time()
+    while sum(started) < N and time.time() - t_wait < 90:
+        time.sleep(0.2)
+    n_started = sum(started)
+    groups = {"ffmpeg_decode": lambda: [ffpids[i] for i in range(N) if ffpids[i]],
+              "camera_feeders": lambda: [p.pid for p in procs], "card_workers": lambda: [w.pid for w in workers],
+              "bench_main": lambda: [os.getpid()]}
+    time.sleep(a.warmup)
+    sam = Sampler(groups); sam.start()
+    busy0, cap0, drp0 = list(busy), list(captured), list(dropped)
+    t0 = time.time()
+    time.sleep(a.seconds)
+    t1 = time.time()
+    sam.stop_ev.set(); sam.join()
+    cap1, drp1, busy1 = list(captured), list(dropped), list(busy)
+    stop.set()
+    for p in procs:
+        p.join(timeout=15)
+        if p.is_alive():
+            p.kill()
+    time.sleep(2.0)                                         # let in-flight frames finish
+    # drain stale ring slots of frames that were queued when the step ended
+    for c in range(cards):
+        while True:
+            try:
+                job_qs[c].get_nowait()
+            except pyqueue.Empty:
+                break
+    with res_lock:
+        rs = [r for r in results if t0 <= r[2] < t1]
+    dur = t1 - t0
+    per_cam = []
+    lat_all = []
+    for cam in range(N):
+        mine = [r for r in rs if r[0] == cam]
+        lat = [(r[6] - r[2]) * 1000 for r in mine]
+        lat_all += lat
+        fps_proc = len(mine) / dur
+        fps_cap = (cap1[cam] - cap0[cam]) / dur
+        drop = (drp1[cam] - drp0[cam])
+        ok = fps_proc >= (1 - a.max_drop) * a.fps and bool(lat) and pct(lat, 95) <= a.slo_ms
+        per_cam.append({"cam": cam, "card": cam % cards, "capture_fps": round(fps_cap, 2), "processed_fps": round(fps_proc, 2),
+                        "queue_drops": drop, "p95_ms": round(pct(lat, 95), 1) if lat else None, "ok": ok})
+    stage = {}
+    if rs:
+        stage = {"queue_wait_ms_p50": round(statistics.median((r[3] - r[2]) * 1000 for r in rs), 2),
+                 "convert_ms_p50": round(statistics.median((r[4] - r[3]) * 1000 for r in rs), 2),
+                 "device_ms_p50": round(statistics.median((r[5] - r[4]) * 1000 for r in rs), 2),
+                 "cpu_post_ms_p50": round(statistics.median((r[6] - r[5]) * 1000 for r in rs), 2)}
+    per_card = []
+    for c in range(cards):
+        n = sum(1 for r in rs if r[1] == c)
+        per_card.append({"card": c, "fps": round(n / dur, 1), "device_busy_pct": round(100 * (busy1[c] - busy0[c]) / dur, 1)})
+    s = sam.samples
+    ncpu = len(s[0]["cpu_busy"]) if s else 0
+    tot_busy = [sum(x["cpu_busy"].values()) for x in s]                  # in logical CPUs
+    numa = {}
+    for node, cpus in numa_map().items():
+        numa[f"node{node}"] = round(100 * statistics.fmean(sum(x["cpu_busy"].get(c, 0) for c in cpus) / max(len(cpus), 1) for x in s), 1) if s else None
+    groups_cores = {g: round(statistics.fmean(x["group_cores"][g] for x in s), 2) for g in groups} if s else {}
+    mem0, mem1 = (s[0]["mem_avail_kb"], s[-1]["mem_avail_kb"]) if s else (0, 0)
+    cams_ok = sum(1 for c in per_cam if c["ok"])
+    capture_short = [c["cam"] for c in per_cam if c["capture_fps"] < 0.97 * a.fps]
+    tot_fps = len(rs) / dur
+    res = {
+        "cameras": N, "cameras_started": n_started, "target_fps_per_camera": a.fps, "seconds": round(dur, 1),
+        "target_total_fps": round(N * a.fps, 1), "processed_total_fps": round(tot_fps, 1),
+        "processed_vs_target_pct": round(100 * tot_fps / (N * a.fps), 1),
+        "capture_total_fps": round(sum(c["capture_fps"] for c in per_cam), 1),
+        "decoder_not_realtime_cameras": capture_short,
+        "queue_drops_total": sum(c["queue_drops"] for c in per_cam),
+        "latency_ms": {"p50": round(pct(lat_all, 50), 1), "p95": round(pct(lat_all, 95), 1), "p99": round(pct(lat_all, 99), 1)} if lat_all else None,
+        "stage_ms": stage, "per_card": per_card,
+        "cpu": {"logical_cpus": ncpu,
+                "busy_logical_cpus_mean": round(statistics.fmean(tot_busy), 2) if s else None,
+                "busy_logical_cpus_max": round(max(tot_busy), 2) if s else None,
+                "busy_pct_of_all": round(100 * statistics.fmean(tot_busy) / max(ncpu, 1), 1) if s else None,
+                "per_numa_busy_pct": numa, "cores_by_group": groups_cores,
+                "note": "cores = CPU-seconds per second (logical CPUs; with SMT8, physical cores needed are lower)"},
+        "ram_available_change_mb": round((mem1 - mem0) / 1024, 1),
+        "sla": {"fps_min_pct_of_target": round(100 * (1 - a.max_drop)), "p95_max_ms": a.slo_ms,
+                "cameras_ok": cams_ok, "all_cameras_ok": cams_ok == N and not capture_short},
+        "per_camera": per_cam if N <= 64 else per_cam[:64],
+    }
+    print(f"\n== {N} cameras @ {a.fps} fps ==", flush=True)
+    print(f"  processed {res['processed_total_fps']} / target {res['target_total_fps']} fps ({res['processed_vs_target_pct']}%), "
+          f"drops {res['queue_drops_total']}, decoder-short cams {len(capture_short)}", flush=True)
+    if res["latency_ms"]:
+        print(f"  e2e latency ms p50/p95/p99 = {res['latency_ms']['p50']}/{res['latency_ms']['p95']}/{res['latency_ms']['p99']}  stages {stage}", flush=True)
+    print(f"  cpu busy {res['cpu']['busy_logical_cpus_mean']} of {ncpu} logical CPUs ({res['cpu']['busy_pct_of_all']}%), "
+          f"groups {groups_cores}, numa {numa}", flush=True)
+    print("  cards fps/busy%: " + "  ".join(f"{c['fps']}/{c['device_busy_pct']}" for c in per_card), flush=True)
+    print(f"  SLA: {cams_ok}/{N} cameras ok -> {'PASS' if res['sla']['all_cameras_ok'] else 'FAIL'}", flush=True)
+    (Path(a.out_dir) / f"timeseries_{N}cams.json").write_text(json.dumps(
+        [{"t": round(x["t"] - t0, 1), "busy_logical_cpus": round(sum(x["cpu_busy"].values()), 2),
+          "groups": {k: round(v, 2) for k, v in x["group_cores"].items()}} for x in s]))
+    return res
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--video", help="looping video file used by every simulated camera (use real 4MP H.265 footage)")
+    ap.add_argument("--source", choices=["ffmpeg", "frames"], default=None)
+    ap.add_argument("--frames", default=None, help="dir of images for --source frames (decode cost is then NOT measured)")
+    ap.add_argument("--preload", type=int, default=30)
+    ap.add_argument("--sweep", type=int, nargs="+", default=[8], help="camera counts to test one after another")
+    ap.add_argument("--cards", type=int, default=8)
+    ap.add_argument("--fps", type=float, default=5.0, help="AI frames per second per camera")
+    ap.add_argument("--seconds", type=float, default=40.0, help="measurement window per step")
+    ap.add_argument("--warmup", type=float, default=8.0, help="seconds after cameras start, before measuring")
+    ap.add_argument("--slo-ms", type=float, default=1000.0, help="end-to-end p95 limit")
+    ap.add_argument("--max-drop", type=float, default=0.05, help="allowed fraction of frames not processed")
+    ap.add_argument("--slots", type=int, default=8, help="frames buffered per card (shared memory; podman needs --shm-size>=1g for 8 cards)")
+    ap.add_argument("--ff-threads", type=int, default=1, help="ffmpeg decoder threads per camera")
+    ap.add_argument("--threads", type=int, default=2, help="torch/BLAS threads per card worker")
+    ap.add_argument("--extra-cpu-ms", type=float, default=0.0, help="busy CPU per frame emulating tracking/business logic")
+    ap.add_argument("--stagger", type=float, default=1.7, help="seconds of start-offset between cameras (decorrelates bursts)")
+    ap.add_argument("--spawn-gap", type=float, default=0.05)
+    ap.add_argument("--conf", type=float, default=0.25); ap.add_argument("--iou", type=float, default=0.45)
+    ap.add_argument("--backend", default="sendnn")
+    ap.add_argument("--warmup-frames", type=int, default=5)
+    ap.add_argument("--ready-timeout", type=float, default=900.0)
+    ap.add_argument("--mock-device-ms", type=float, default=None, help="no Spyre/torch: sleep this long per frame instead of the card")
+    ap.add_argument("--out-dir", default="results_run/bench_server")
+    a = ap.parse_args()
+
+    video = a.video if a.source != "frames" else None
+    if a.source is None:
+        a.source = "ffmpeg" if a.video else "frames"
+        video = a.video if a.source == "ffmpeg" else None
+    if a.source == "ffmpeg":
+        if not a.video or not Path(a.video).is_file():
+            raise SystemExit("--video file required for --source ffmpeg")
+        if not shutil.which("ffmpeg"):
+            raise SystemExit("ffmpeg not found here; use --source frames --frames DIR (decode cost then not measured) or run on the host")
+    elif not a.frames:
+        raise SystemExit("--frames DIR required for --source frames")
+    video_dur = 0.0
+    if video and shutil.which("ffprobe"):
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video], capture_output=True, text=True)
+        try:
+            video_dur = float(r.stdout.strip())
+        except ValueError:
+            video_dur = 0.0
+    Path(a.out_dir).mkdir(parents=True, exist_ok=True)
+    cards = min(a.cards, len(CARDS))
+    ctx = mp.get_context("spawn")
+
+    shms = [shared_memory.SharedMemory(create=True, size=a.slots * FRAME_BYTES) for _ in range(cards)]
+    free_qs = [ctx.Queue() for _ in range(cards)]
+    job_qs = [ctx.Queue() for _ in range(cards)]
+    for c in range(cards):
+        for sl in range(a.slots):
+            free_qs[c].put(sl)
+    res_q, ready, stop = ctx.Queue(), ctx.Queue(), ctx.Event()
+    busy = ctx.Array("d", cards, lock=False)
+    workers = []
+    results, res_lock = [], threading.Lock()
+    try:
+        for c in range(cards):
+            env = {} if a.mock_device_ms is not None else card_env(CARDS[c])
+            w = ctx.Process(target=worker_proc, args=(c, env, a, shms[c].name, free_qs[c], job_qs[c], res_q, ready, stop, busy))
+            w.start(); workers.append(w); time.sleep(1.5)
+        n_ready, t_w = 0, time.time()
+        while n_ready < cards:
+            try:
+                ready.get(timeout=1.0); n_ready += 1; continue
+            except pyqueue.Empty:
+                pass
+            if any(not w.is_alive() for w in workers) or time.time() - t_w > a.ready_timeout:
+                raise SystemExit(f"worker died or timeout before ready ({n_ready}/{cards} ready)")
+        print(f"{cards} card worker(s) ready ({'mock device' if a.mock_device_ms is not None else 'yolo11m on Spyre'}); source={a.source}", flush=True)
+
+        def collect():
+            while not stop.is_set() or not res_q.empty():
+                try:
+                    batch = res_q.get(timeout=0.3)
+                except pyqueue.Empty:
+                    continue
+                with res_lock:
+                    results.extend(batch)
+        th = threading.Thread(target=collect, daemon=True); th.start()
+
+        report = {"config": {k: v for k, v in vars(a).items()}, "host": {"logical_cpus": os.cpu_count()},
+                  "decode": "real ffmpeg decode (real-time paced)" if a.source == "ffmpeg" else "NOT measured (preloaded frames)",
+                  "steps": []}
+        for N in a.sweep:
+            report["steps"].append(run_step(ctx, a, N, cards, shms, free_qs, job_qs, workers, results, res_lock, busy, video, video_dur))
+            with res_lock:
+                results.clear()
+            # restore the free-slot ring (frames still in flight at step end are lost)
+            for c in range(cards):
+                while True:
+                    try:
+                        free_qs[c].get_nowait()
+                    except pyqueue.Empty:
+                        break
+                for sl in range(a.slots):
+                    free_qs[c].put(sl)
+        ok = [s["cameras"] for s in report["steps"] if s["sla"]["all_cameras_ok"]]
+        report["max_cameras_passing_sla_in_sweep"] = max(ok) if ok else 0
+        print(f"\nMax cameras passing the SLA in this sweep: {report['max_cameras_passing_sla_in_sweep']} "
+              f"(SLA: processed >= {round(100*(1-a.max_drop))}% of {a.fps} fps and p95 <= {a.slo_ms} ms)", flush=True)
+        (Path(a.out_dir) / "bench_server.json").write_text(json.dumps(report, indent=2) + "\n")
+        print(f"saved {a.out_dir}/bench_server.json", flush=True)
+    finally:
+        stop.set()
+        for w in workers:
+            w.join(timeout=10)
+            if w.is_alive():
+                w.kill()
+        for s in shms:
+            s.close()
+            try:
+                s.unlink()
+            except FileNotFoundError:
+                pass
+
+
+if __name__ == "__main__":
+    main()
