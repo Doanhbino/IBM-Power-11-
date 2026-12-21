@@ -5,6 +5,9 @@ Models (run inside the vllm-spyre container after `source spyre_env.sh <card>`):
   yolo11m : yolo11m_traffic_spyre_cut 640   per image: head cosine + detection match (IoU>=0.5, same class)
   scrfd   : scrfd_10g_spyre_cut_<size>      per image: head cosine + face-box match
   aroface : aroface_webface12m 112x112      crops of the CPU-SCRFD faces: embedding cosine + nearest-neighbour agreement
+  plate   : plate_yolov5n_640               on vehicle crops (CPU-yolo11m boxes, so yolo11m runs first): head cosine, plate-box match + IoU
+  ocr     : plate_ocr_v5 (Spyre encoder + CPU decoder) vs CPU FP32 whole graph, on the plate crops found by the CPU plate detector:
+            token-sequence exact match (class 32 = padding dropped) and per-position accuracy. --charset maps class ids to text.
 
   python3 spyre_validate_real.py --images /workspace/spyre_compile_kit/frames --models yolo11m scrfd aroface \
       --out results_run/validate_real.json
@@ -32,6 +35,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from spyre_run_yolo11m_cut import iou_one_to_many, letterbox, load_image, postprocess  # noqa: E402
 from yolo11m_head_decode import decode_heads as yolo_decode  # noqa: E402
+from yolov5_decode import decode_heads as yolov5_decode, load_decode_cfg  # noqa: E402
 import scrfd_decode  # noqa: E402
 
 # Class order of yolo11m_traffic (read from the .pt checkpoint `names`: Car, Motorcycle, Primitive_Vehicle, person)
@@ -111,7 +115,7 @@ def matched_ious(a: np.ndarray, b: np.ndarray, by_class: bool) -> list[float]:
     return out
 
 
-def validate_detector(torch, a, files: list[Path], kind: str) -> tuple[dict, list]:
+def validate_detector(torch, a, files: list[Path], kind: str, ctx: dict | None = None) -> tuple[dict, list]:
     if kind == "yolo11m":
         slug, size, conf = "yolo11m_traffic_spyre_cut", 640, a.conf_yolo
         dec = lambda heads: yolo_decode(heads)
@@ -179,6 +183,11 @@ def validate_detector(torch, a, files: list[Path], kind: str) -> tuple[dict, lis
                 row[2] += match_stats(dr, ds)[0]; row[3] += match_stats(ds, dr)[0]
         worst.append({"image": f.name, "n_cpu": int(t2), "n_spyre": int(t1), "cpu_found_in_spyre": h2,
                       "min_head_cos": round(min(cosine(r, s) for r, s in zip(r_heads, s_heads)), 6)})
+        if kind == "yolo11m" and ctx is not None:
+            r, left, top = lb_info(img.shape[0], img.shape[1], size)
+            for d in det_r:   # vehicle classes only (person excluded)
+                if int(d[5]) in (0, 1, 2):
+                    ctx.setdefault("vehicles", []).append((img, ((d[0] - left) / r, (d[1] - top) / r, (d[2] - left) / r, (d[3] - top) / r)))
         if kind == "scrfd":
             r, left, top = lb_info(img.shape[0], img.shape[1], size)
             for d in det_r:
@@ -215,6 +224,133 @@ def validate_detector(torch, a, files: list[Path], kind: str) -> tuple[dict, lis
                                          "PASS" if hit_c / tot_c >= gate else "FAIL"),
     }
     return rep, faces
+
+
+def crop_box(img: np.ndarray, box, margin: float = 0.06):
+    h, w = img.shape[:2]
+    x1, y1, x2, y2 = box
+    mx, my = (x2 - x1) * margin, (y2 - y1) * margin
+    bx1, by1, bx2, by2 = int(max(x1 - mx, 0)), int(max(y1 - my, 0)), int(min(x2 + mx, w)), int(min(y2 + my, h))
+    if bx2 - bx1 < 8 or by2 - by1 < 8:
+        return None, None
+    return img[by1:by2, bx1:bx2], (bx1, by1)
+
+
+def sample_evenly(items: list, n: int) -> list:
+    if len(items) <= n:
+        return items
+    step = len(items) / n
+    return [items[int(i * step)] for i in range(n)]
+
+
+def validate_plate(torch, a, ctx: dict) -> dict:
+    vehicles = ctx.get("vehicles") or []
+    if not vehicles:
+        return {"error": "no vehicle boxes from yolo11m (run `yolo11m` on frames with vehicles)"}
+    vehicles = sample_evenly(vehicles, a.max_crops)
+    slug, mdir = "plate_yolov5n_640", HERE / "models" / "plate_yolov5n_640"
+    cfg = load_decode_cfg(mdir)
+    size = cfg["imgsz"]
+    crops = []
+    for img, box in vehicles:
+        c, org = crop_box(img, box, 0.04)
+        if c is not None:
+            crops.append((img, c, org))
+    x0 = letterbox(crops[0][1], size)
+    print(f"  {len(crops)} vehicle crops; compiling plate detector for Spyre...", flush=True)
+    ref, comp = load_pair(torch, slug, a.backend, torch.from_numpy(x0).half().contiguous())
+    cos_min: dict = {}
+    ious: list[float] = []
+    hit_c = tot_c = hit_s = tot_s = 0
+    plates = []
+    t_start = time.time()
+    for k, (img, c, org) in enumerate(crops):
+        if k % 20 == 0:
+            print(f"  crop {k}/{len(crops)}  ({time.time() - t_start:.0f}s)", flush=True)
+        x32 = letterbox(c, size)
+        with torch.no_grad():
+            r_heads = [t.float().numpy() for t in to_list(ref(torch.from_numpy(x32)))]
+            s_heads = [t.detach().to("cpu").float().numpy() for t in to_list(comp(torch.from_numpy(x32).half().contiguous()))]
+        for i, (r, s) in enumerate(zip(r_heads, s_heads)):
+            cos_min[i] = min(cos_min.get(i, 1.0), cosine(r, s))
+        det_r = postprocess(yolov5_decode(r_heads, cfg), a.conf_plate, a.iou)
+        det_s = postprocess(yolov5_decode(s_heads, cfg), a.conf_plate, a.iou)
+        det_r, det_s = det_r[det_r[:, 5] == 0], det_s[det_s[:, 5] == 0]      # class 0 = plate (1/2 = helmet / no_helmet)
+        h2, t2 = match_stats(det_r, det_s); h1, t1 = match_stats(det_s, det_r)
+        hit_c += h2; tot_c += t2; hit_s += h1; tot_s += t1
+        ious += matched_ious(det_r, det_s, True)
+        r, left, top = lb_info(c.shape[0], c.shape[1], size)
+        for d in det_r:
+            box = ((d[0] - left) / r + org[0], (d[1] - top) / r + org[1], (d[2] - left) / r + org[0], (d[3] - top) / r + org[1])
+            pc, _ = crop_box(img, box, 0.08)
+            if pc is not None:
+                plates.append(pc)
+    ctx["plates"] = plates
+    rep = {"model": slug, "vehicle_crops": len(crops), "head_cosine_min": {str(i): round(v, 6) for i, v in cos_min.items()},
+           "plates": {"cpu_total": tot_c, "spyre_total": tot_s,
+                      "cpu_found_in_spyre": round(hit_c / tot_c, 4) if tot_c else None,
+                      "spyre_found_in_cpu": round(hit_s / tot_s, 4) if tot_s else None}}
+    if ious:
+        iv = np.array(ious)
+        rep["box_iou_cpu_vs_spyre"] = {"matched": len(iv), "mean": round(float(iv.mean()), 4), "p5": round(float(np.percentile(iv, 5)), 4),
+                                        "min": round(float(iv.min()), 4)}
+    rep["gates"] = {
+        f"plate_cpu_found_in_spyre>={a.gate_det}": ("n/a (no plates detected: use closer/clearer frames)" if not tot_c else
+                                                      "PASS" if hit_c / tot_c >= a.gate_det else "FAIL"),
+        f"plate_box_iou_mean>={a.gate_iou}": ("n/a" if not ious else "PASS" if float(np.mean(ious)) >= a.gate_iou else "FAIL")}
+    return rep
+
+
+def ocr_tokens(row: np.ndarray) -> tuple:
+    return tuple(int(v) for v in row if int(v) != 32)       # class 32 = padding in the OCR table
+
+
+def validate_ocr(torch, a, ctx: dict) -> dict:
+    from PIL import Image
+    from spyre_run_plate import load_kit_model, preprocess
+    from plate_decoder_fast import load_fast_decoder
+    plates = ctx.get("plates") or []
+    if not plates:
+        return {"error": "no plate crops (run `yolo11m plate ocr`, on frames where a plate is detected)"}
+    plates = sample_evenly(plates, a.max_plates)
+    B = a.ocr_batch
+    imgs = np.stack([np.asarray(Image.fromarray(p).convert("RGB").resize((80, 64)), dtype=np.uint8) for p in plates])
+    x32 = preprocess(torch, imgs)                                  # [N,3,200,200] float32 (same preprocessing as the ONNX graph)
+    n = len(imgs)
+    pad = (-n) % B
+    x32p = torch.cat([x32, x32[-1:].repeat(pad, 1, 1, 1)]) if pad else x32
+    print(f"  {n} plate crops; compiling OCR encoder (batch {B}) for Spyre...", flush=True)
+    ref_enc, comp = load_pair(torch, "plate_ocr_v5_enc", a.backend, x32p[:B].half().contiguous())
+    ref_core = load_kit_model(HERE, "plate_ocr_v5_core").float()
+    dec = load_fast_decoder(HERE)
+    ref_ids, sp_ids, fcos = [], [], []
+    with torch.no_grad():
+        for i in range(0, len(x32p), B):
+            xb = x32p[i:i + B]
+            feat = to_list(comp(xb.half().contiguous()))[0].detach().to("cpu").float()
+            fr = to_list(ref_enc(xb))[0].float()
+            fcos += [cosine(fr[j].numpy(), feat[j].numpy()) for j in range(B)]
+            sp_ids.append(dec(feat)[0].numpy())
+            for j in range(B):
+                ref_ids.append(ref_core(xb[j:j + 1])[0].reshape(-1).numpy())
+    sp_ids = np.concatenate(sp_ids)[:n]; ref_ids = np.stack(ref_ids)[:n]; fcos = fcos[:n]
+    exact = float(np.mean([ocr_tokens(r) == ocr_tokens(s) for r, s in zip(ref_ids, sp_ids)]))
+    pos_acc = float((ref_ids == sp_ids).mean())
+    def text(row):
+        if a.charset:
+            return "".join(a.charset[int(v)] if int(v) < len(a.charset) else "?" for v in row if int(v) != 32)
+        return " ".join(str(int(v)) for v in row if int(v) != 32)
+    samples = [{"cpu_fp32": text(r), "spyre": text(s), "same": ocr_tokens(r) == ocr_tokens(s)} for r, s in zip(ref_ids[:12], sp_ids[:12])]
+    rep = {"model": "plate_ocr_v5 (Spyre encoder + CPU fast decoder) vs CPU FP32 core", "plates": n, "batch": B,
+           "encoder_feature_cosine": {"min": round(min(fcos), 6), "mean": round(float(np.mean(fcos)), 6)},
+           "sequence_exact_match": round(exact, 4), "per_position_accuracy": round(pos_acc, 4),
+           "mismatches": [{"cpu_fp32": text(r), "spyre": text(s)} for r, s in zip(ref_ids, sp_ids) if ocr_tokens(r) != ocr_tokens(s)][:10],
+           "samples": samples,
+           "note": "plate crops come from the CPU detector on real frames; no ground-truth text, so this measures Spyre vs CPU, not absolute OCR accuracy"
+                   + ("" if a.charset else "; no --charset given, tokens are class ids")}
+    rep["gates"] = {f"ocr_sequence_exact>={a.gate_face}": "PASS" if exact >= a.gate_face else "FAIL",
+                    f"encoder_feature_cos_min>={a.gate_cos}": "PASS" if min(fcos) >= a.gate_cos else "FAIL"}
+    return rep
 
 
 def validate_aroface(torch, a, faces: list) -> dict:
@@ -263,7 +399,7 @@ def validate_aroface(torch, a, faces: list) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--images", required=True, help="image file or directory of real frames")
-    ap.add_argument("--models", nargs="+", choices=["yolo11m", "scrfd", "aroface"], default=["yolo11m", "scrfd", "aroface"])
+    ap.add_argument("--models", nargs="+", choices=["yolo11m", "scrfd", "aroface", "plate", "ocr"], default=["yolo11m", "scrfd", "aroface"])
     ap.add_argument("--limit", type=int, default=100, help="max frames (evenly sampled)")
     ap.add_argument("--backend", default="sendnn")
     ap.add_argument("--scrfd-size", type=int, default=512)
@@ -274,6 +410,11 @@ def main() -> None:
     ap.add_argument("--iou", type=float, default=0.45)
     ap.add_argument("--face-batch", type=int, default=8)
     ap.add_argument("--max-faces", type=int, default=64)
+    ap.add_argument("--conf-plate", type=float, default=0.25)
+    ap.add_argument("--max-crops", type=int, default=60, help="vehicle crops fed to the plate detector")
+    ap.add_argument("--max-plates", type=int, default=64, help="plate crops fed to OCR")
+    ap.add_argument("--ocr-batch", type=int, default=8)
+    ap.add_argument("--charset", default=None, help="string where character i is class id i of the OCR (optional; else ids are printed)")
     ap.add_argument("--gate-cos", type=float, default=0.999, help="cosine gate for class-score heads / embeddings")
     ap.add_argument("--gate-iou", type=float, default=0.98, help="mean IoU between matched CPU and Spyre boxes (proposed, PO to confirm)")
     ap.add_argument("--gate-det", type=float, default=0.98)
@@ -290,16 +431,25 @@ def main() -> None:
     print(f"{len(files)} frame(s) from {a.images}", flush=True)
     report: dict = {"images_dir": a.images, "frames": len(files), "backend": a.backend, "models": {}}
     faces: list = []
-    order = [m for m in ("yolo11m", "scrfd", "aroface") if m in a.models]
-    if "aroface" in order and "scrfd" not in order:
-        order.insert(order.index("aroface"), "scrfd")  # needs face crops; reported anyway
+    order = [m for m in ("yolo11m", "scrfd", "aroface", "plate", "ocr") if m in a.models]
+    # dependencies: aroface needs SCRFD faces; plate needs yolo11m vehicles; ocr needs plate crops (earlier stages are run and reported too)
+    for need, after in (("scrfd", "aroface"), ("yolo11m", "plate"), ("plate", "ocr")):
+        if after in order and need not in order:
+            order.insert(order.index(after), need)
+    if "ocr" in order and "yolo11m" not in order:
+        order.insert(0, "yolo11m")
+    ctx: dict = {}
     for m in order:
         print(f"== {m}", flush=True)
         t0 = time.time()
         if m == "aroface":
             rep = validate_aroface(torch, a, faces)
+        elif m == "plate":
+            rep = validate_plate(torch, a, ctx)
+        elif m == "ocr":
+            rep = validate_ocr(torch, a, ctx)
         else:
-            rep, fc = validate_detector(torch, a, files, m)
+            rep, fc = validate_detector(torch, a, files, m, ctx)
             faces = fc if m == "scrfd" else faces
         rep["wall_s"] = round(time.time() - t0, 1)
         report["models"][m] = rep
