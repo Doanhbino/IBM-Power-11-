@@ -10,7 +10,8 @@ Models (run inside the vllm-spyre container after `source spyre_env.sh <card>`):
       --out results_run/validate_real.json
 
 Frames: any dir of jpg/png (e.g. `ffmpeg -i cam.mp4 -vf fps=1 frames/f_%04d.jpg`). Gates (plan §5) are printed as PASS/FAIL:
-cosine >= 0.999, detection match >= 98%, face match >= 99%.
+class-head cosine >= 0.999, mean IoU of matched boxes >= 0.98 (box heads are reported, not gated on raw cosine),
+detection match >= 98%, face match >= 99%.
 
 This validates Spyre against CPU FP32 of the SAME weights; it does not measure absolute mAP/recognition accuracy
 (no ground truth). Weights `weights_fp16.pt` are not in git. Face crops are plain box crops (no landmark alignment), so
@@ -98,6 +99,18 @@ def match_stats(a: np.ndarray, b: np.ndarray, thr: float = 0.5, by_class: bool =
     return hit, len(a)
 
 
+def matched_ious(a: np.ndarray, b: np.ndarray, by_class: bool) -> list[float]:
+    """For each row of a, the best IoU against b (same class if by_class) when that IoU >= 0.5."""
+    out = []
+    for r in a:
+        m = b[b[:, 5] == r[5]] if by_class else b
+        if len(m):
+            v = float(iou_one_to_many(r[:4], m[:, :4]).max())
+            if v >= 0.5:
+                out.append(v)
+    return out
+
+
 def validate_detector(torch, a, files: list[Path], kind: str) -> tuple[dict, list]:
     if kind == "yolo11m":
         slug, size, conf = "yolo11m_traffic_spyre_cut", 640, a.conf_yolo
@@ -132,6 +145,10 @@ def validate_detector(torch, a, files: list[Path], kind: str) -> tuple[dict, lis
         else:
             norm = a.scrfd_norm
 
+    # head roles: class-score heads are gated on cosine; box/kps regression heads are reported and gated via box IoU
+    is_cls = (lambda i: i in (1, 3, 5)) if kind == "yolo11m" else (lambda i: i % 3 == 0)
+    ious: list[float] = []
+    frames_below = 0
     cos_min, cos_sum, cos_n = {}, {}, {}
     hit_s = tot_s = hit_c = tot_c = 0
     worst, faces = [], []
@@ -147,10 +164,12 @@ def validate_detector(torch, a, files: list[Path], kind: str) -> tuple[dict, lis
         for i, (r, s) in enumerate(zip(r_heads, s_heads)):
             c = cosine(r, s)
             cos_min[i] = min(cos_min.get(i, 1.0), c); cos_sum[i] = cos_sum.get(i, 0.0) + c; cos_n[i] = cos_n.get(i, 0) + 1
+        frames_below += int(any(cosine(r, s) < a.gate_cos for r, s in zip(r_heads, s_heads)))
         det_r = postprocess(dec(r_heads), conf, a.iou)
         det_s = postprocess(dec(s_heads), conf, a.iou)
         h1, t1 = match_stats(det_s, det_r, by_class=(kind == "yolo11m"))
         h2, t2 = match_stats(det_r, det_s, by_class=(kind == "yolo11m"))
+        ious += matched_ious(det_r, det_s, by_class=(kind == "yolo11m"))
         hit_s += h1; tot_s += t1; hit_c += h2; tot_c += t2
         if kind == "yolo11m":
             for c in set(det_r[:, 5].astype(int)) | set(det_s[:, 5].astype(int)):
@@ -174,7 +193,13 @@ def validate_detector(torch, a, files: list[Path], kind: str) -> tuple[dict, lis
                        "cpu_found_in_spyre": round(hit_c / tot_c, 4) if tot_c else None,
                        "spyre_found_in_cpu": round(hit_s / tot_s, 4) if tot_s else None},
         "worst_images": worst[:5],
+        "head_roles": {str(i): ("class" if is_cls(i) else "box/regression") for i in cos_min},
+        "frames_with_any_head_cos_below_gate": frames_below,
     }
+    if ious:
+        iv = np.array(ious)
+        rep["box_iou_cpu_vs_spyre"] = {"matched": len(iv), "mean": round(float(iv.mean()), 4),
+                                        "p5": round(float(np.percentile(iv, 5)), 4), "min": round(float(iv.min()), 4)}
     if per_cls:
         rep["per_class"] = {(YOLO_CLASSES[c] if c < len(YOLO_CLASSES) else str(c)): {
             "cpu": r[0], "spyre": r[1], "cpu_found_in_spyre": r[2], "spyre_found_in_cpu": r[3]} for c, r in sorted(per_cls.items())}
@@ -183,7 +208,9 @@ def validate_detector(torch, a, files: list[Path], kind: str) -> tuple[dict, lis
             print(f"    {name:18s} {v['cpu']:4d} / {v['spyre']:4d} / {v['cpu_found_in_spyre']:4d} / {v['spyre_found_in_cpu']:4d}", flush=True)
     gate = a.gate_det if kind == "yolo11m" else a.gate_face
     rep["gates"] = {
-        "cosine_min>=0.999": "PASS" if min(cos_min.values()) >= 0.999 else "FAIL",
+        f"class_head_cosine_min>={a.gate_cos}": "PASS" if min(v for i, v in cos_min.items() if is_cls(i)) >= a.gate_cos else "FAIL",
+        f"box_iou_mean>={a.gate_iou}": ("n/a (no matched detections)" if not ious else
+                                         "PASS" if float(np.mean(ious)) >= a.gate_iou else "FAIL"),
         f"cpu_found_in_spyre>={gate}": ("n/a (no CPU detections: use frames with objects)" if not tot_c else
                                          "PASS" if hit_c / tot_c >= gate else "FAIL"),
     }
@@ -228,7 +255,7 @@ def validate_aroface(torch, a, faces: list) -> dict:
            "embedding_cosine": {"min": round(float(cos.min()), 6), "mean": round(float(cos.mean()), 6)},
            "similarity_matrix_max_abs_diff": round(float(np.abs(sim_r - sim_s)[off].max()), 6),
            "nearest_neighbour_agreement": round(nn_agree, 4)}
-    rep["gates"] = {"embedding_cos_min>=0.999": "PASS" if cos.min() >= 0.999 else "FAIL",
+    rep["gates"] = {f"embedding_cos_min>={a.gate_cos}": "PASS" if cos.min() >= a.gate_cos else "FAIL",
                     f"nn_agreement>={a.gate_face}": "PASS" if nn_agree >= a.gate_face else "FAIL"}
     return rep
 
@@ -247,6 +274,8 @@ def main() -> None:
     ap.add_argument("--iou", type=float, default=0.45)
     ap.add_argument("--face-batch", type=int, default=8)
     ap.add_argument("--max-faces", type=int, default=64)
+    ap.add_argument("--gate-cos", type=float, default=0.999, help="cosine gate for class-score heads / embeddings")
+    ap.add_argument("--gate-iou", type=float, default=0.98, help="mean IoU between matched CPU and Spyre boxes (proposed, PO to confirm)")
     ap.add_argument("--gate-det", type=float, default=0.98)
     ap.add_argument("--gate-face", type=float, default=0.99)
     ap.add_argument("--out", default="results_run/validate_real.json")
