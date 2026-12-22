@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live demo: one camera (RTSP or a looped file) -> RT-DETR (people + vehicles) on one Spyre card + SCRFD (faces) on a second card
+"""Live demo: one camera (RTSP or a looped file) -> RT-DETR (people only) on one Spyre card + SCRFD (faces) on a second card
 -> simple tracker -> boxes drawn on the frame -> MJPEG over HTTP.  Meant to be run on the server and watched from the dev machine
 through an ssh tunnel, nothing is exposed to the network (binds 127.0.0.1 by default).
 
@@ -22,7 +22,6 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-VEHICLE = {1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
 PERSON = 0
 CARDS = ["0484:80:00.0", "0483:70:00.0", "0482:60:00.0", "0481:50:00.0", "0485:90:00.0", "0486:a0:00.0", "0182:60:00.0", "0181:50:00.0"]
 
@@ -95,7 +94,7 @@ def det_worker(a, in_q, out_q, ready):
         if found:
             b = np.array([f[2] for f in found], dtype=np.float32) * 640
             xyxy = unletter(np.stack([b[:, 0] - b[:, 2] / 2, b[:, 1] - b[:, 3] / 2, b[:, 0] + b[:, 2] / 2, b[:, 1] + b[:, 3] / 2], 1), 640, *frame.shape[:2])
-            res = [(int(f[0]), float(f[1]), *map(float, bb)) for f, bb in zip(found, xyxy) if int(f[0]) == PERSON or int(f[0]) in VEHICLE]
+            res = [(int(f[0]), float(f[1]), *map(float, bb)) for f, bb in zip(found, xyxy) if int(f[0]) == PERSON]
         out_q.put(("det", seq, res, {"encoder_ms": (t1 - t0) * 1000, "decoder_ms": (t2 - t1) * 1000}))
 
 
@@ -281,7 +280,7 @@ def make_handler(hub):
 
 
 # ----------------------------------------------------------------------------------------------------------------- draw
-def draw(frame, persons, vehicles, faces, hud):
+def draw(frame, persons, faces, hud):
     from PIL import Image, ImageDraw, ImageFont
     im = Image.fromarray(frame)
     d = ImageDraw.Draw(im)
@@ -292,8 +291,6 @@ def draw(frame, persons, vehicles, faces, hud):
     for tid, b, ok, label in persons:
         col = (0, 220, 0) if ok else (140, 140, 140)
         d.rectangle(b, outline=col, width=2); d.text((b[0] + 3, max(b[1] - 18, 0)), f"{label} #{tid}", fill=col, font=font)
-    for tid, b, ok, label in vehicles:
-        d.rectangle(b, outline=(60, 140, 255), width=2); d.text((b[0] + 3, max(b[1] - 18, 0)), f"{label} #{tid}", fill=(60, 140, 255), font=font)
     for s, x1, y1, x2, y2 in faces:
         d.rectangle((x1, y1, x2, y2), outline=(255, 60, 60), width=2); d.text((x1, max(y1 - 16, 0)), f"face {s:.2f}", fill=(255, 60, 60), font=font)
     y = 4
@@ -345,7 +342,7 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     print(f"serving http://{a.bind}:{a.port}  (from the dev machine: ssh -L {a.port}:localhost:{a.port} USER@SERVER)", flush=True)
     rd = Reader(a, src); rd.start()
-    trk_p, trk_v = Tracker(), Tracker()
+    trk_p = Tracker()
     last_n, seq, t_start, lat, tlast = 0, 0, time.time(), [], time.time()
     fps_hist, jpg = [], None
     try:
@@ -371,22 +368,17 @@ def main():
                     det = r
                 else:
                     faces = r
-            pb = [d[2:] for d in det if d[0] == PERSON]
-            vb = [d[2:] for d in det if d[0] in VEHICLE]
-            vcls = [VEHICLE[d[0]] for d in det if d[0] in VEHICLE]
-            pt = trk_p.update(pb)
-            vt = trk_v.update(vb)
-            vlab = {tuple(b): c for b, c in zip(vb, vcls)}
+            pt = trk_p.update([d[2:] for d in det])
             t_done = time.time()
             lat.append((t_done - t_cap) * 1000); lat = lat[-50:]
             fps_hist.append(t_done); fps_hist = [t for t in fps_hist if t_done - t < 5]
             fps = (len(fps_hist) - 1) / max(fps_hist[-1] - fps_hist[0], 1e-6) if len(fps_hist) > 1 else 0.0
             hud = [f"{fps:4.1f} fps | e2e {np.median(lat):.0f} ms | enc {tm.get('encoder_ms', 0):.0f} dec {tm.get('decoder_ms', 0):.0f} face {tm.get('face_ms', 0):.0f} ms",
-                   f"people now {len(pt)} (seen {trk_p.unique}) | vehicles now {len(vt)} (seen {trk_v.unique}) | faces now {len(faces)}"]
-            im = draw(frame, [(i, b, ok, "person") for i, b, ok in pt], [(i, b, ok, vlab.get(tuple(b), "vehicle")) for i, b, ok in vt], faces, hud)
+                   f"people now {len(pt)} (seen {trk_p.unique}) | faces now {len(faces)}"]
+            im = draw(frame, [(i, b, ok, "person") for i, b, ok in pt], faces, hud)
             buf = BytesIO(); im.save(buf, "JPEG", quality=80); jpg = buf.getvalue()
             hub.publish(jpg, {"fps": round(fps, 2), "e2e_ms_p50": round(float(np.median(lat)), 1), "people_now": len(pt), "people_seen": trk_p.unique,
-                              "vehicles_now": len(vt), "vehicles_seen": trk_v.unique, "faces_now": len(faces), **{k: round(v, 1) for k, v in tm.items()}})
+                              "faces_now": len(faces), **{k: round(v, 1) for k, v in tm.items()}})
             if seq % 25 == 0:
                 print(hud[0], "|", hud[1], flush=True)
     except KeyboardInterrupt:
