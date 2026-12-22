@@ -1,0 +1,409 @@
+#!/usr/bin/env python3
+"""Live demo: one camera (RTSP or a looped file) -> RT-DETR (people + vehicles) on one Spyre card + SCRFD (faces) on a second card
+-> simple tracker -> boxes drawn on the frame -> MJPEG over HTTP.  Meant to be run on the server and watched from the dev machine
+through an ssh tunnel, nothing is exposed to the network (binds 127.0.0.1 by default).
+
+  server  (inside the vllm-spyre container, same mounts as bench_server.py; RTSP address in the environment, not on the command line):
+      export RTSP_URL='rtsp://USER:PASS@HOST:PORT/Streaming/Channels/102'     # '@' inside the password must be written %40
+      ORT_SITE=/opt/ortsite python3 live_demo.py --ffmpeg /opt/ffenv/bin/ffmpeg --ffmpeg-libs /opt/ffenv/lib --fps 5
+  dev     (separate terminal):   ssh -L 8080:localhost:8080 root@SERVER     then open  http://localhost:8080
+  no camera:  --video clip.mp4 (looped, real-time)         dev test without Spyre:  --cpu   (CPU FP32 encoder, ~1-2 s/frame)
+
+Face identity (aroface) and plate OCR are not in the demo. Faces are found on the whole frame (SCRFD at --scrfd-size), so very small
+faces in a wide scene are missed; that is a property of detecting on the sub-stream, not of this script."""
+from __future__ import annotations
+
+import argparse, json, multiprocessing as mp, os, queue as pyqueue, subprocess, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+VEHICLE = {1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
+PERSON = 0
+CARDS = ["0484:80:00.0", "0483:70:00.0", "0482:60:00.0", "0481:50:00.0", "0485:90:00.0", "0486:a0:00.0", "0182:60:00.0", "0181:50:00.0"]
+
+
+def unletter(v, size, h, w):
+    """640-style letterbox coordinates -> frame pixels. v = array [...,4] x1,y1,x2,y2 in the letterboxed image."""
+    r = min(size / h, size / w)
+    nh, nw = max(int(round(h * r)), 1), max(int(round(w * r)), 1)
+    top, left = (size - nh) // 2, (size - nw) // 2
+    v = np.asarray(v, dtype=np.float32).reshape(-1, 4).copy()
+    v[:, [0, 2]] = np.clip((v[:, [0, 2]] - left) / r, 0, w)
+    v[:, [1, 3]] = np.clip((v[:, [1, 3]] - top) / r, 0, h)
+    return v
+
+
+# ------------------------------------------------------------------------------------------------------------ workers
+def _setup_proc(card: int, name: str, cpu: bool, threads: int):
+    if not cpu:
+        from bench_server import card_env
+        os.environ.update(card_env(CARDS[card]))
+    wd = Path(f"/tmp/live_demo_cwd_{os.getpid()}_{name}"); wd.mkdir(parents=True, exist_ok=True); os.chdir(wd)
+    for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[k] = str(threads)
+    ort_site = os.environ.get("ORT_SITE")
+    if ort_site and ort_site not in sys.path:
+        sys.path.append(ort_site)
+    import torch
+    torch.set_num_threads(threads)
+    if not cpu:
+        import torch_sendnn  # noqa: F401
+    return torch
+
+
+def det_worker(a, in_q, out_q, ready):
+    from bench_aux import fast_letterbox
+    torch = _setup_proc(a.det_card, "det", a.cpu, a.det_threads)
+    import onnxruntime as ort
+    import onnx_torch
+    from spyre_run_rtdetr import FEATS, SLUG, Pipe, dets as rt_dets
+    mdir = HERE / "models" / SLUG
+    so = ort.SessionOptions(); so.intra_op_num_threads = a.dec_threads; so.inter_op_num_threads = 1
+    dec = ort.InferenceSession(str(mdir / a.decoder_onnx), so, providers=["CPUExecutionProvider"])
+    if a.cpu:
+        enc = onnx_torch.load_graph(mdir, "cpu", mdir / "weights_fp16.pt").float().eval()
+        def encode(x):
+            with torch.no_grad():
+                return [t.numpy() for t in enc(torch.from_numpy(x))]
+    else:
+        pipe = Pipe(torch, onnx_torch, mdir, argparse.Namespace(backend="sendnn"))
+        def encode(x):
+            with torch.no_grad():
+                return pipe(torch.from_numpy(x).half().contiguous())
+    x0 = np.random.default_rng(0).random((1, 3, 640, 640), dtype=np.float32)
+    for _ in range(2):
+        dec.run(None, dict(zip(FEATS, encode(x0))))
+    ready.put("det")
+    while True:
+        item = in_q.get()
+        if item is None:
+            return
+        seq, frame = item
+        t0 = time.time()
+        x = fast_letterbox(frame, 640)
+        feats = encode(x)
+        t1 = time.time()
+        logits, boxes = dec.run(None, dict(zip(FEATS, feats)))
+        found = rt_dets(logits, boxes, a.conf)                       # (cls, score, [cx, cy, w, h] normalised to the 640 input)
+        t2 = time.time()
+        res = []
+        if found:
+            b = np.array([f[2] for f in found], dtype=np.float32) * 640
+            xyxy = unletter(np.stack([b[:, 0] - b[:, 2] / 2, b[:, 1] - b[:, 3] / 2, b[:, 0] + b[:, 2] / 2, b[:, 1] + b[:, 3] / 2], 1), 640, *frame.shape[:2])
+            res = [(int(f[0]), float(f[1]), *map(float, bb)) for f, bb in zip(found, xyxy) if int(f[0]) == PERSON or int(f[0]) in VEHICLE]
+        out_q.put(("det", seq, res, {"encoder_ms": (t1 - t0) * 1000, "decoder_ms": (t2 - t1) * 1000}))
+
+
+def face_worker(a, in_q, out_q, ready):
+    from bench_aux import _load_spyre, fast_letterbox, _to_list
+    torch = _setup_proc(a.face_card, "face", a.cpu, a.det_threads)
+    import scrfd_decode
+    from spyre_run_yolo11m_cut import postprocess
+    fsz = a.scrfd_size
+    slug = f"scrfd_10g_spyre_cut_{fsz}"
+    x0 = torch.from_numpy(np.random.default_rng(1).random((1, 3, fsz, fsz), dtype=np.float32))
+    if a.cpu:
+        import importlib.util
+        mdir = HERE / "models" / slug
+        spec = importlib.util.spec_from_file_location("scrfd_model", str(mdir / "model.py"))
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        model = mod.load_model(weights_path=mdir / "weights_fp16.pt", device="cpu").float().eval()
+        def run(x):
+            with torch.no_grad():
+                return [t.detach().float().numpy() for t in _to_list(model(torch.from_numpy(x)))]
+    else:
+        comp = _load_spyre(torch, slug, "sendnn", x0.half().contiguous())
+        def run(x):
+            with torch.no_grad():
+                return [t.detach().to("cpu").float().numpy() for t in _to_list(comp(torch.from_numpy(x).half().contiguous()))]
+    ready.put("face")
+    while True:
+        item = in_q.get()
+        if item is None:
+            return
+        seq, frame = item
+        t0 = time.time()
+        heads = run(fast_letterbox(frame, fsz))
+        dd = scrfd_decode.to_cxcywh_score(*scrfd_decode.decode_heads(heads)[:2])
+        rows = postprocess(dd, a.face_conf, 0.4)
+        faces = []
+        if len(rows):
+            xyxy = unletter(rows[:, :4], fsz, *frame.shape[:2])
+            faces = [(float(r[4]), *map(float, bb)) for r, bb in zip(rows, xyxy)]
+        out_q.put(("face", seq, faces, {"face_ms": (time.time() - t0) * 1000}))
+
+
+# -------------------------------------------------------------------------------------------------------------- tracker
+class Tracker:
+    """Greedy IoU / centre-distance tracker. A track becomes 'confirmed' after 2 hits; `unique` counts confirmed tracks ever created."""
+
+    def __init__(self, max_miss=8):
+        self.t, self.next, self.max_miss, self.unique = {}, 1, max_miss, 0
+
+    @staticmethod
+    def _iou(a, b):
+        iw, ih = max(0.0, min(a[2], b[2]) - max(a[0], b[0])), max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+        i = iw * ih
+        return i / max((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i, 1e-9)
+
+    def update(self, boxes):
+        """boxes: list of (x1,y1,x2,y2). Returns [(track_id, box, confirmed)]."""
+        used, out = set(), []
+        for tid, tr in list(self.t.items()):
+            best, bj = 0.0, -1
+            for j, b in enumerate(boxes):
+                if j in used:
+                    continue
+                v = self._iou(tr["box"], b)
+                if v < 0.2:                                           # fall back to centre distance (fast motion at 5 fps)
+                    cx, cy = (tr["box"][0] + tr["box"][2]) / 2, (tr["box"][1] + tr["box"][3]) / 2
+                    bx, by = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+                    diag = max(((tr["box"][2] - tr["box"][0]) ** 2 + (tr["box"][3] - tr["box"][1]) ** 2) ** 0.5, 1.0)
+                    d = ((cx - bx) ** 2 + (cy - by) ** 2) ** 0.5 / diag
+                    v = 0.2 if d < 0.6 else 0.0
+                if v > best:
+                    best, bj = v, j
+            if bj >= 0:
+                used.add(bj); tr.update(box=boxes[bj], miss=0, hits=tr["hits"] + 1)
+                if tr["hits"] == 2:
+                    self.unique += 1
+            else:
+                tr["miss"] += 1
+                if tr["miss"] > self.max_miss:
+                    del self.t[tid]
+        for j, b in enumerate(boxes):
+            if j not in used:
+                self.t[self.next] = {"box": b, "miss": 0, "hits": 1}; self.next += 1
+        for tid, tr in self.t.items():
+            if tr["miss"] == 0:
+                out.append((tid, tr["box"], tr["hits"] >= 2))
+        return out
+
+
+# --------------------------------------------------------------------------------------------------------------- video
+class Reader(threading.Thread):
+    """ffmpeg -> latest RGB frame only (old frames are dropped so the picture never lags behind the camera)."""
+
+    def __init__(self, a, src):
+        super().__init__(daemon=True)
+        self.a, self.src, self.lock, self.cv = a, src, threading.Lock(), threading.Condition()
+        self.frame, self.t_cap, self.n, self.stop = None, 0.0, 0, False
+        self.proc = None
+
+    def cmd(self):
+        a = self.a
+        c = [a.ffmpeg, "-v", "error", "-nostdin"]
+        if a.video:
+            c += ["-re", "-stream_loop", "-1", "-i", a.video]
+        else:
+            c += ["-rtsp_transport", "tcp", "-i", self.src]
+        return c + ["-an", "-vf", f"fps={a.fps},scale={a.width}:{a.height}", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
+
+    def run(self):
+        a, size = self.a, self.a.width * self.a.height * 3
+        env = dict(os.environ)
+        if a.ffmpeg_libs:
+            env["LD_LIBRARY_PATH"] = a.ffmpeg_libs + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+        while not self.stop:
+            self.proc = subprocess.Popen(self.cmd(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0, env=env)
+            while not self.stop:
+                buf = bytearray()
+                while len(buf) < size:
+                    chunk = self.proc.stdout.read(size - len(buf))
+                    if not chunk:
+                        break
+                    buf += chunk
+                if len(buf) < size:
+                    break
+                with self.cv:
+                    self.frame, self.t_cap, self.n = np.frombuffer(buf, np.uint8).reshape(a.height, a.width, 3), time.time(), self.n + 1
+                    self.cv.notify_all()
+            self.proc.kill(); self.proc.wait()
+            if not self.stop:
+                print("video source ended / lost, reconnecting in 3 s", flush=True); time.sleep(3)
+
+    def get(self, last_n, timeout=10.0):
+        with self.cv:
+            if not self.cv.wait_for(lambda: self.n > last_n, timeout):
+                return None
+            return self.frame.copy(), self.t_cap, self.n
+
+
+# ---------------------------------------------------------------------------------------------------------------- HTTP
+class Hub:
+    def __init__(self):
+        self.cv, self.jpg, self.n, self.stats = threading.Condition(), None, 0, {}
+
+    def publish(self, jpg, stats):
+        with self.cv:
+            self.jpg, self.n, self.stats = jpg, self.n + 1, stats
+            self.cv.notify_all()
+
+
+def make_handler(hub):
+    page = (b"<!doctype html><meta charset=utf-8><title>Power11 + Spyre live</title>"
+            b"<body style='margin:0;background:#111;color:#ddd;font:14px sans-serif'>"
+            b"<img src=/stream style='max-width:100vw;max-height:94vh;display:block;margin:auto'>"
+            b"<pre id=s style='margin:4px 8px'></pre><script>setInterval(()=>fetch('/stats').then(r=>r.json())"
+            b".then(j=>document.getElementById('s').textContent=JSON.stringify(j)),1000)</script>")
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if self.path == "/":
+                self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(page)
+            elif self.path == "/stats":
+                body = json.dumps(hub.stats).encode()
+                self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
+            elif self.path == "/stream":
+                self.send_response(200)
+                self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame"); self.end_headers()
+                last = 0
+                try:
+                    while True:
+                        with hub.cv:
+                            if not hub.cv.wait_for(lambda: hub.n > last, 15):
+                                continue
+                            jpg, last = hub.jpg, hub.n
+                        self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n")
+                except (BrokenPipeError, ConnectionResetError):
+                    return
+            else:
+                self.send_response(404); self.end_headers()
+    return H
+
+
+# ----------------------------------------------------------------------------------------------------------------- draw
+def draw(frame, persons, vehicles, faces, hud):
+    from PIL import Image, ImageDraw, ImageFont
+    im = Image.fromarray(frame)
+    d = ImageDraw.Draw(im)
+    try:
+        font = ImageFont.load_default(size=16)
+    except TypeError:
+        font = ImageFont.load_default()
+    for tid, b, ok, label in persons:
+        col = (0, 220, 0) if ok else (140, 140, 140)
+        d.rectangle(b, outline=col, width=2); d.text((b[0] + 3, max(b[1] - 18, 0)), f"{label} #{tid}", fill=col, font=font)
+    for tid, b, ok, label in vehicles:
+        d.rectangle(b, outline=(60, 140, 255), width=2); d.text((b[0] + 3, max(b[1] - 18, 0)), f"{label} #{tid}", fill=(60, 140, 255), font=font)
+    for s, x1, y1, x2, y2 in faces:
+        d.rectangle((x1, y1, x2, y2), outline=(255, 60, 60), width=2); d.text((x1, max(y1 - 16, 0)), f"face {s:.2f}", fill=(255, 60, 60), font=font)
+    y = 4
+    for line in hud:
+        d.rectangle((2, y, 2 + 9 * len(line), y + 20), fill=(0, 0, 0)); d.text((6, y + 1), line, fill=(255, 255, 255), font=font); y += 22
+    return im
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--rtsp", default=None, help="RTSP URL (prefer the RTSP_URL environment variable: a command line is visible in `ps`)")
+    ap.add_argument("--video", default=None, help="looped file instead of a camera")
+    ap.add_argument("--fps", type=float, default=5.0); ap.add_argument("--width", type=int, default=1280); ap.add_argument("--height", type=int, default=720)
+    ap.add_argument("--port", type=int, default=8080); ap.add_argument("--bind", default="127.0.0.1")
+    ap.add_argument("--cpu", action="store_true", help="dev test without Spyre: FP32 on CPU")
+    ap.add_argument("--det-card", type=int, default=0); ap.add_argument("--face-card", type=int, default=1)
+    ap.add_argument("--no-face", action="store_true")
+    ap.add_argument("--conf", type=float, default=0.5); ap.add_argument("--face-conf", type=float, default=0.5)
+    ap.add_argument("--scrfd-size", type=int, default=512)
+    ap.add_argument("--decoder-onnx", default="decoder_cut_q300_r.onnx"); ap.add_argument("--dec-threads", type=int, default=4)
+    ap.add_argument("--det-threads", type=int, default=4)
+    ap.add_argument("--ffmpeg", default="ffmpeg"); ap.add_argument("--ffmpeg-libs", default=None)
+    ap.add_argument("--seconds", type=float, default=0, help="stop after N s (0 = run until Ctrl-C)")
+    ap.add_argument("--save-jpg", default=None, help="write the last published frame here on exit (for tests)")
+    ap.add_argument("--ready-timeout", type=float, default=900)
+    a = ap.parse_args()
+    src = a.rtsp or os.environ.get("RTSP_URL")
+    if not a.video and not src:
+        raise SystemExit("give --video FILE, or an RTSP address in the RTSP_URL environment variable")
+    ctx = mp.get_context("spawn")
+    ready = ctx.Queue(); res_q = ctx.Queue()
+    det_q = ctx.Queue(maxsize=2); face_q = ctx.Queue(maxsize=2)
+    workers = [ctx.Process(target=det_worker, args=(a, det_q, res_q, ready), daemon=True)]
+    if not a.no_face:
+        workers.append(ctx.Process(target=face_worker, args=(a, face_q, res_q, ready), daemon=True))
+    for w in workers:
+        w.start(); time.sleep(1.0)
+    t_w, up = time.time(), set()
+    print(f"loading models ({'CPU FP32' if a.cpu else 'Spyre cards ' + CARDS[a.det_card] + (', ' + CARDS[a.face_card] if not a.no_face else '')}) ...", flush=True)
+    while len(up) < len(workers):
+        try:
+            up.add(ready.get(timeout=2))
+        except pyqueue.Empty:
+            if any(not w.is_alive() for w in workers) or time.time() - t_w > a.ready_timeout:
+                raise SystemExit("a worker died or timed out while loading")
+    print("models ready", flush=True)
+    hub = Hub()
+    srv = ThreadingHTTPServer((a.bind, a.port), make_handler(hub)); srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    print(f"serving http://{a.bind}:{a.port}  (from the dev machine: ssh -L {a.port}:localhost:{a.port} USER@SERVER)", flush=True)
+    rd = Reader(a, src); rd.start()
+    trk_p, trk_v = Tracker(), Tracker()
+    last_n, seq, t_start, lat, tlast = 0, 0, time.time(), [], time.time()
+    fps_hist, jpg = [], None
+    try:
+        while not (a.seconds and time.time() - t_start > a.seconds):
+            got = rd.get(last_n, 30)
+            if got is None:
+                print("no frame from the source for 30 s", flush=True); continue
+            frame, t_cap, last_n = got
+            seq += 1
+            det_q.put((seq, frame))
+            if not a.no_face:
+                face_q.put((seq, frame))
+            need, det, faces, tm = (2 if not a.no_face else 1), [], [], {}
+            while need:
+                try:
+                    kind, s, r, t = res_q.get(timeout=60)
+                except pyqueue.Empty:
+                    raise SystemExit("worker timeout")
+                if s != seq:
+                    continue
+                need -= 1; tm.update(t)
+                if kind == "det":
+                    det = r
+                else:
+                    faces = r
+            pb = [d[2:] for d in det if d[0] == PERSON]
+            vb = [d[2:] for d in det if d[0] in VEHICLE]
+            vcls = [VEHICLE[d[0]] for d in det if d[0] in VEHICLE]
+            pt = trk_p.update(pb)
+            vt = trk_v.update(vb)
+            vlab = {tuple(b): c for b, c in zip(vb, vcls)}
+            t_done = time.time()
+            lat.append((t_done - t_cap) * 1000); lat = lat[-50:]
+            fps_hist.append(t_done); fps_hist = [t for t in fps_hist if t_done - t < 5]
+            fps = (len(fps_hist) - 1) / max(fps_hist[-1] - fps_hist[0], 1e-6) if len(fps_hist) > 1 else 0.0
+            hud = [f"{fps:4.1f} fps | e2e {np.median(lat):.0f} ms | enc {tm.get('encoder_ms', 0):.0f} dec {tm.get('decoder_ms', 0):.0f} face {tm.get('face_ms', 0):.0f} ms",
+                   f"people now {len(pt)} (seen {trk_p.unique}) | vehicles now {len(vt)} (seen {trk_v.unique}) | faces now {len(faces)}"]
+            im = draw(frame, [(i, b, ok, "person") for i, b, ok in pt], [(i, b, ok, vlab.get(tuple(b), "vehicle")) for i, b, ok in vt], faces, hud)
+            buf = BytesIO(); im.save(buf, "JPEG", quality=80); jpg = buf.getvalue()
+            hub.publish(jpg, {"fps": round(fps, 2), "e2e_ms_p50": round(float(np.median(lat)), 1), "people_now": len(pt), "people_seen": trk_p.unique,
+                              "vehicles_now": len(vt), "vehicles_seen": trk_v.unique, "faces_now": len(faces), **{k: round(v, 1) for k, v in tm.items()}})
+            if seq % 25 == 0:
+                print(hud[0], "|", hud[1], flush=True)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        rd.stop = True
+        if rd.proc:
+            rd.proc.kill()
+        for q in (det_q, face_q):
+            try:
+                q.put_nowait(None)
+            except Exception:  # noqa: BLE001
+                pass
+        if a.save_jpg and jpg:
+            Path(a.save_jpg).write_bytes(jpg)
+        srv.shutdown()
+
+
+if __name__ == "__main__":
+    main()
