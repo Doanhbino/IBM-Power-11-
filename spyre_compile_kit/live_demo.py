@@ -168,7 +168,7 @@ def plate_worker(a, in_q, ocr_q, out_q, ready):
         x1, y1, x2, y2 = unletter(r[:4], psz, *crop.shape[:2])[0]
         mx, my = (x2 - x1) * 0.08, (y2 - y1) * 0.12
         x1, y1, x2, y2 = int(max(x1 - mx, 0)), int(max(y1 - my, 0)), int(min(x2 + mx, crop.shape[1])), int(min(y2 + my, crop.shape[0]))
-        if x2 - x1 < 8 or y2 - y1 < 4:
+        if x2 - x1 < a.plate_min_w or y2 - y1 < 4:                    # plate too small in the main stream to be readable
             out_q.put(("ocr", tid, None, {})); continue
         img = np.asarray(Image.fromarray(np.ascontiguousarray(crop[y1:y2, x1:x2])).resize((80, 64), Image.BILINEAR), dtype=np.uint8)
         ocr_q.put((tid, img, float(r[4])))
@@ -293,6 +293,10 @@ class Tracker:
         self.high, self.low, self.new_score, self.confirm, self.lost_s, self.match_iou = high, low, new_score, confirm, lost_s, match_iou
         self.line = None if line is None else (line[0] * size[0], line[1] * size[1], line[2] * size[0], line[3] * size[1])
         self.n_in = self.n_out = 0
+        self.closed = self.short = 0; self.life_sum = 0.0            # confirmed tracks that ended: how many, how many lived < 1 s, total life (s)
+
+    def life_stats(self):
+        return {"closed": self.closed, "mean_life_s": round(self.life_sum / max(self.closed, 1), 2), "short_lt1s": round(self.short / max(self.closed, 1), 2)}
 
     def _cross(self, p0, p1):
         """+1 / -1 when the step p0 -> p1 crosses the counting segment (sign = side it ends on), else 0."""
@@ -327,7 +331,7 @@ class Tracker:
         for di in uh:
             if hi[di][0] >= self.new_score:
                 m, P = self.kf.initiate(_to_z(hi[di][1]))
-                self.t.append({"id": self.next, "m": m, "P": P, "hits": 1, "miss": 0, "t_seen": now, "ok": False, "foot": None, "label": hi[di][2] if len(hi[di]) > 2 else None}); self.next += 1
+                self.t.append({"id": self.next, "m": m, "P": P, "hits": 1, "miss": 0, "t_seen": now, "born": now, "ok": False, "foot": None, "label": hi[di][2] if len(hi[di]) > 2 else None}); self.next += 1
         out = []
         for ti, tr in enumerate(self.t):
             if ti not in matched and tr["t_seen"] != now:
@@ -336,6 +340,9 @@ class Tracker:
         for tr in self.t:
             dead = (not tr["ok"] and tr["miss"] > 0) or (now - tr["t_seen"] > self.lost_s)
             if dead:
+                if tr["ok"]:
+                    life = tr["t_seen"] - tr["born"]
+                    self.closed += 1; self.life_sum += life; self.short += life < 1.0
                 continue
             keep.append(tr)
             if tr["t_seen"] == now and tr["ok"]:
@@ -446,7 +453,7 @@ def make_handler(hub):
  <div class=c style="--k:#00dc00"><div class=r><span>Người</span><b id=pn>0</b></div><small>đã theo dõi <span id=pt>0</span> | vào <span id=pi>0</span> ra <span id=po>0</span></small></div>
  <div class=c style="--k:#3c8cff"><div class=r><span>Xe</span><b id=vn>0</b></div><small>đã theo dõi <span id=vt>0</span> | vào <span id=vi>0</span> ra <span id=vo>0</span></small></div>
  <div class=c style="--k:#ff3c3c"><div class=r><span>Mặt</span><b id=fn>0</b></div><small>trong khung hiện tại</small></div>
- <div class=c style="--k:#ffd200"><div class=r><span>Biển số</span><b id=bn>0</b></div><small>lượt đọc được</small></div>
+ <div class=c style="--k:#ffd200"><div class=r><span>Biển số</span><b id=bn>0</b></div><small>xe đã đọc được biển (độ tin cậy ≥ ngưỡng)</small></div>
  <h3>Biển số gần đây</h3><table id=pl><tbody></tbody></table>
  <h3>Hệ thống</h3><div id=t></div>
 </div>
@@ -555,6 +562,8 @@ def main():
     ap.add_argument("--plate-retry-s", type=float, default=0.5, help="min seconds between two attempts on the same vehicle")
     ap.add_argument("--plate-min-px", type=float, default=70, help="vehicle box height (px in the display frame) needed to try a plate")
     ap.add_argument("--plate-done-conf", type=float, default=0.9, help="stop retrying a vehicle once its OCR confidence reaches this")
+    ap.add_argument("--plate-min-w", type=int, default=36, help="smallest plate width (px of the main stream) sent to OCR")
+    ap.add_argument("--plate-show-conf", type=float, default=0.6, help="OCR confidence needed before a plate is shown / counted")
     ap.add_argument("--conf-plate", type=float, default=0.25); ap.add_argument("--ocr-batch", type=int, default=32)
     ap.add_argument("--charset", default=None, help="string whose character i is OCR class id i (class 32 = padding); without it ids are shown")
     a = ap.parse_args()
@@ -617,7 +626,7 @@ def main():
     line = [float(v) for v in a.line.split(",")] if a.line else None
     trk_p = Tracker(high=a.conf, low=a.det_low, lost_s=a.lost_s, line=line, size=(a.width, a.height))
     trk_v = Tracker(high=a.conf, low=a.det_low, lost_s=a.lost_s, line=line, size=(a.width, a.height))
-    plates, n_read, tm_aux = {}, 0, {}                            # vehicle track id -> {"att","t","inflight","ids","conf"}
+    plates, n_read, tm_aux, plate_ok = {}, 0, {}, set()                            # vehicle track id -> {"att","t","inflight","ids","conf"}
     def plate_text(ids):
         return "".join(a.charset[i] if i < len(a.charset) else "?" for i in ids) if a.charset else "-".join(str(i) for i in ids)
     last_n, seq, nxt, t_start, lat = 0, 0, 1, time.time(), []
@@ -643,10 +652,10 @@ def main():
                     tm_aux.update(t)
                     if kind == "ocr" and sq in plates:
                         st = plates[sq]; st["inflight"] = False
-                        if r is not None:
-                            n_read += 1
-                            if r[1] > st["conf"]:
-                                st["ids"], st["conf"], st["rt"] = r[0], r[1], time.time()
+                        if r is not None and r[1] > st["conf"]:
+                            st["ids"], st["conf"], st["rt"] = r[0], r[1], time.time()
+                            if r[1] >= a.plate_show_conf:
+                                plate_ok.add(sq); n_read = len(plate_ok)
                 if e is not None:
                     e["need"] -= 1; e["tm"].update(t)
                     e["det" if kind == "det" else "face"] = r
@@ -692,18 +701,19 @@ def main():
                 fps = (len(fps_hist) - 1) / max(fps_hist[-1] - fps_hist[0], 1e-6) if len(fps_hist) > 1 else 0.0
                 hud = [f"{fps:4.1f} fps | e2e {np.median(lat):.0f} ms | enc {tm.get('encoder_ms', 0):.0f} dec {tm.get('decoder_ms', 0):.0f} face {tm.get('face_ms', 0):.0f} ms | {len(dcards)} det card(s)",
                        f"people {len(pt)} ({trk_p.unique} tracks)" + (f" in {trk_p.n_in} out {trk_p.n_out}" if line else "") + f" | vehicles {len(vt)} ({trk_v.unique} tracks)"
-                       + (f" in {trk_v.n_in} out {trk_v.n_out}" if line else "") + f" | faces {len(faces)}" + (f" | plates read {n_read}" if plate_on else "")]
+                       + (f" in {trk_v.n_in} out {trk_v.n_out}" if line else "") + f" | faces {len(faces)}" + (f" | plates ok {n_read}" if plate_on else "")]
                 im = draw(frame, [(i, b, ok, lab) for i, b, ok, lab in pt],
-                          [(i, b, ok, lab, (f"{plate_text(plates[i]['ids'])} {plates[i]['conf']:.2f}" if plates.get(i) and plates[i]["ids"] else None)) for i, b, ok, lab in vt],
+                          [(i, b, ok, lab, (f"{plate_text(plates[i]['ids'])} {plates[i]['conf']:.2f}" if plates.get(i) and plates[i]["ids"] and plates[i]["conf"] >= a.plate_show_conf else None)) for i, b, ok, lab in vt],
                           faces, hud, trk_p.line)
                 buf = BytesIO(); im.save(buf, "JPEG", quality=80); jpg = buf.getvalue()
                 hub.publish(jpg, {"fps": round(fps, 2), "e2e_ms_p50": round(float(np.median(lat)), 1), "people_now": len(pt), "people_tracks": trk_p.unique, "line_in": trk_p.n_in, "line_out": trk_p.n_out,
                                   "vehicles_now": len(vt), "vehicle_tracks": trk_v.unique, "vehicle_in": trk_v.n_in, "vehicle_out": trk_v.n_out, "plates_read": n_read,
                                   "recent_plates": [{"id": k, "label": v["label"], "text": plate_text(v["ids"]), "conf": v["conf"]}
-                                                    for k, v in sorted(plates.items(), key=lambda kv: -kv[1]["rt"])[:10] if v["ids"]],
+                                                    for k, v in sorted(plates.items(), key=lambda kv: -kv[1]["rt"])[:10] if v["ids"] and v["conf"] >= a.plate_show_conf],
+                                  "people_life": trk_p.life_stats(), "vehicle_life": trk_v.life_stats(),
                                   "faces_now": len(faces), "det_cards": len(dcards), **{k: round(v, 1) for k, v in {**tm, **tm_aux}.items()}})
                 if (nxt - 1) % 50 == 0:
-                    print(hud[0], "|", hud[1], flush=True)
+                    print(hud[0], "|", hud[1], "| life", trk_p.life_stats(), trk_v.life_stats(), flush=True)
     except KeyboardInterrupt:
         pass
     finally:
