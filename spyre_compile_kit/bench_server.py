@@ -532,6 +532,11 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
             aux_rep[kd] = {"jobs_per_s": round(done / dur, 2), "p50_ms": round(pct(mine, 50), 1) if mine else None,
                            "p95_ms": round(pct(mine, 95), 1) if mine else None, "queue_drops": dr,
                            "card_busy_pct": round(100 * (busyx1[j] - busyx0[j]) / dur, 1), "ok": ok_k}
+            if kd == "crop":                                   # busy[] holds ffmpeg CPU seconds (rusage), not card time
+                cpu_s = busyx1[j] - busyx0[j]
+                aux_rep[kd]["decode_cpu_cores"] = round(cpu_s / dur, 2)
+                aux_rep[kd]["decode_cpu_ms_per_crop"] = round(1000 * cpu_s / max(done, 1), 1)
+                aux_rep[kd]["frames_decoded_per_crop"] = round(cpu_s * 1000 / max(aux["main_info"]["f_ms"], 1e-9) / max(done, 1), 1)
         cs = dict(casc_stats)
         if cs.get("tracks_closed"):
             cs["mean_closed_track_life_frames"] = round(cs["closed_age_frames"] / cs["tracks_closed"], 1)
@@ -580,8 +585,10 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
     if aux:
         for kd in aux["kinds"]:
             r_ = aux_rep[kd]
+            busy_txt = (f"main-stream decode CPU {r_['decode_cpu_cores']} cores ({r_['decode_cpu_ms_per_crop']} ms, ~{r_['frames_decoded_per_crop']} frames per crop)" if kd == "crop"
+                        else f"card busy {r_['card_busy_pct']}%")
             print(f"  aux {kd}: {r_['jobs_per_s']} jobs/s, p50/p95 {r_['p50_ms']}/{r_['p95_ms']} ms, drops {r_['queue_drops']}, "
-                  f"card busy {r_['card_busy_pct']}% -> {'ok' if r_['ok'] else 'FAIL'}", flush=True)
+                  f"{busy_txt} -> {'ok' if r_['ok'] else 'FAIL'}", flush=True)
         print(f"  cascade (this window): {aux_rep['cascade']}", flush=True)
     print(f"  SLA: {cams_ok}/{N} cameras ok -> {'PASS' if res['sla']['all_cameras_ok'] else 'FAIL'}"
           + (f"; aux stages {'ok' if aux_ok else 'FAIL'} -> PIPELINE {'PASS' if res['sla']['pipeline_ok'] else 'FAIL'}" if aux else ""), flush=True)
@@ -643,6 +650,13 @@ def main() -> None:
     ap.add_argument("--batch-wait-ms", type=float, default=15.0, help="max wait to fill an OCR/aroface batch")
     ap.add_argument("--conf-plate", type=float, default=0.25); ap.add_argument("--conf-face", type=float, default=0.5)
     ap.add_argument("--aux-queue-max", type=int, default=64, help="aux queue length above which new jobs are dropped")
+    ap.add_argument("--crop-main", default=None, help="MAIN-stream clip (e.g. 4MP, realistic GOP): plate / face-embedding jobs decode it "
+                    "on demand with ffmpeg and crop the box (needs --aux plate and/or face)")
+    ap.add_argument("--crop-mode", choices=["seek", "key"], default="seek",
+                    help="seek: exact frame (decode from the previous keyframe); key: nearest preceding keyframe only")
+    ap.add_argument("--crop-procs", type=int, default=4, help="CPU worker processes for the on-demand main-stream decode")
+    ap.add_argument("--crop-gop-seconds", type=float, default=2.0, help="keyframe interval of the main stream (seek mode decodes ~half of it)")
+    ap.add_argument("--crop-pool", type=int, default=6, help="real full-resolution frames of the main clip kept in /dev/shm for the crops")
     ap.add_argument("--mock-dets", action="store_true", help="dev only: synthesise detections when there is no real detector output")
     ap.add_argument("--out-dir", default="results_run/bench_server")
     a = ap.parse_args()
@@ -671,6 +685,27 @@ def main() -> None:
             video_dur = float(r.stdout.strip())
         except ValueError:
             video_dur = 0.0
+    main_info = None
+    if a.crop_main:
+        if not a.aux or not ({"plate", "face"} & set(a.aux)):
+            raise SystemExit("--crop-main needs --aux plate and/or face")
+        if not Path(a.crop_main).is_file():
+            raise SystemExit(f"--crop-main file not found: {a.crop_main}")
+        fp = a.ffmpeg.replace("ffmpeg", "ffprobe")
+        r_ = subprocess.run([fp, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration",
+                             "-of", "csv=p=0", a.crop_main], capture_output=True, text=True, env=ffmpeg_env(a))
+        try:
+            wh, du = r_.stdout.strip().splitlines()[:2]
+            w_, h_ = (int(v) for v in wh.split(",")[:2]); main_info = {"w": w_, "h": h_, "dur": float(du.split(",")[-1])}
+        except Exception:  # noqa: BLE001
+            raise SystemExit(f"cannot probe {a.crop_main} with {fp}: {r_.stderr.strip()[-300:]}")
+        pf = subprocess.run([a.ffmpeg, "-v", "error", "-nostdin", "-i", a.crop_main, "-frames:v", "3", "-f", "null", "-"], capture_output=True, text=True, env=ffmpeg_env(a))
+        if pf.returncode != 0 or pf.stderr.strip():
+            raise SystemExit("ffmpeg cannot decode --crop-main:\n" + pf.stderr.strip()[-500:])
+        main_info = bench_aux.calibrate_main(a, ffmpeg_env(a), main_info)
+        print(f"main stream for crops: {main_info['w']}x{main_info['h']}, {main_info['dur']:.1f} s, mode={a.crop_mode}, {a.crop_procs} crop procs; "
+              f"MEASURED decode cost {main_info['f_ms']:.1f} ms CPU per full-res frame (process start {main_info['init_ms']:.0f} ms excluded), "
+              f"GOP assumed {a.crop_gop_seconds} s", flush=True)
     Path(a.out_dir).mkdir(parents=True, exist_ok=True)
     total_cards = min(a.cards, len(CARDS))
     if "aroface" in a.aux and "face" not in a.aux:
@@ -702,10 +737,12 @@ def main() -> None:
     results, res_lock = [], threading.Lock()
     aux, aux_procs = None, []
     if a.aux:
-        aq = {k: ctx.Queue() for k in a.aux}
-        aux = {"kinds": list(a.aux), "queues": aq, "res": [], "lock": threading.Lock(), "procs": aux_procs, "res_q": ctx.Queue(),
-               "busy": ctx.Array("d", len(a.aux), lock=False), "drops": ctx.Array("q", len(a.aux), lock=False),
-               "cascade": bench_aux.Cascade(a, a.detector), "active": threading.Event(), "ncams": 0, "frame_idx": {}}
+        kinds = list(a.aux) + (["crop"] if a.crop_main else [])
+        aq = {k: ctx.Queue() for k in kinds}
+        aux = {"kinds": kinds, "queues": aq, "res": [], "lock": threading.Lock(), "procs": aux_procs, "res_q": ctx.Queue(),
+               "busy": ctx.Array("d", len(kinds), lock=False), "drops": ctx.Array("q", len(kinds), lock=False),
+               "cascade": bench_aux.Cascade(a, a.detector), "active": threading.Event(), "ncams": 0, "frame_idx": {},
+               "frames_decoded": ctx.Array("q", 1, lock=False), "main_info": main_info}
     try:
         for c in range(cards):
             env = {} if a.mock_device_ms is not None else card_env(CARDS[c])
@@ -717,13 +754,20 @@ def main() -> None:
             for j, k in enumerate(a.aux):
                 env = {} if a.mock_device_ms is not None else card_env(CARDS[cards + j])
                 pr = ctx.Process(target=bench_aux.aux_proc, args=(k, a, env, aq[k], nxt.get(k), aux["res_q"], ready, stop,
-                                                                   aux["busy"], j))
+                                                                   aux["busy"], j, aq["crop"] if (a.crop_main and k == "face") else None))
                 pr.start(); aux_procs.append(pr); time.sleep(1.5)
+            if a.crop_main:
+                bi_ = aux["kinds"].index("crop")
+                dindex = {k: aux["kinds"].index(k) for k in a.aux}
+                for ci in range(a.crop_procs):
+                    cp = ctx.Process(target=bench_aux.crop_proc, args=(ci, a, aq["crop"], {"plate": aq.get("plate"), "aroface": aq.get("aroface")},
+                                                                      aux["drops"], dindex, aux["res_q"], ready, stop, aux["busy"], bi_, main_info, aux["frames_decoded"]))
+                    cp.start(); aux_procs.append(cp)
         if pool:
             for d in range(a.dec_procs):
                 dp = ctx.Process(target=decoder_proc, args=(d, a, [f.name for f in fshms], feat_free_qs, dec_q, res_q, ready, stop))
                 dp.start(); decs.append(dp)
-        need = cards + len(decs) + len(aux_procs)
+        need = cards + len(decs) + len(aux_procs)          # aux_procs includes crop workers
         n_ready, t_w = 0, time.time()
         while n_ready < need:
             try:
@@ -758,7 +802,9 @@ def main() -> None:
                     continue
                 jobs = aux["cascade"].update(cam, aux["ncams"], boxes)
                 for b in jobs["plate"]:
-                    if "plate" in aux["kinds"]:
+                    if a.crop_main and "plate" in a.aux:
+                        offer("crop", (now, cam, "plate", b))
+                    elif "plate" in aux["kinds"]:
                         offer("plate", (now, cam, b))
                     elif "ocr" in aux["kinds"] and random.random() < a.plate_hit:
                         offer("ocr", (now, cam, None))
@@ -793,7 +839,7 @@ def main() -> None:
             report["steps"].append(run_step(ctx, a, N, cards, shms, free_qs, job_qs, workers, results, res_lock, busy, video, video_dur,
                                            decs, dec_drops, aux))
             if aux:
-                for k in a.aux:                                   # drop jobs still queued from this step
+                for k in aux["kinds"]:                            # drop jobs still queued from this step
                     while True:
                         try:
                             aux["queues"][k].get_nowait()
@@ -837,6 +883,8 @@ def main() -> None:
             w.join(timeout=10)
             if w.is_alive():
                 w.kill()
+        if main_info and main_info.get("tmpdir"):
+            shutil.rmtree(main_info["tmpdir"], ignore_errors=True)
         for s in shms + (fshms or []):
             s.close()
             try:

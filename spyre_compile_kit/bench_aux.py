@@ -8,8 +8,13 @@ What is real and what is synthetic (read this before quoting a number):
   * Spyre + CPU COST is real: each aux model runs on its own Spyre card (one model per card: no multi-model-per-card), with the
     real compiled model, the real CPU pre/post-processing (crop+letterbox, YOLOv5/SCRFD decode+NMS, OCR attention decoder)
     and the real batch sizes (OCR 32, aroface 8, timeout 15 ms).
-  * PIXELS are a fixed sample (a real frame), not the crop of the current frame: the 640x640 frame in the ring is already
-    downscaled, and real systems crop the full-resolution MAIN stream (decoding it on demand is NOT modelled here).
+  * PIXELS: by default a fixed sample (a real frame). With --crop-main FILE every plate / face-embedding job goes through a
+    main-stream crop service (crop_proc below) that models an ON-DEMAND decode of the full-resolution MAIN stream by a decoder that
+    is already running (RTSP session open, no per-job process start): mode 'seek' = exact frame, decoded from the previous keyframe
+    (frames = 1 + position inside the GOP, avg ~GOP/2), mode 'key' = nearest preceding keyframe only (1 frame; crop up to a GOP old).
+    The per-frame decode CPU is MEASURED at start-up with real ffmpeg on this machine (marginal cost, process start excluded) and
+    burnt as real CPU time per job; the crop itself is cut from real full-resolution frames of the clip (box position does not match
+    the pixels in time: only the cost is meaningful).
   * Hit rates that depend on image content are parameters: --plate-hit (plate found in a vehicle crop -> OCR job),
     --aro-per-face-frame (embedding jobs per detected face and frame; 1-3 embeddings per face track).
 Aux latency is asynchronous (not part of the 1 s camera SLA) but is checked: p95 <= --slo-ms and drops <= --max-drop."""
@@ -189,7 +194,7 @@ def _sample_image(a, names: tuple) -> np.ndarray:
     return _sample_list(names, 3)[1 % len(_sample_list(names, 3))]
 
 
-def aux_proc(kind: str, a, env: dict, in_q, next_q, res_q, ready, stop, busy, bi: int):
+def aux_proc(kind: str, a, env: dict, in_q, next_q, res_q, ready, stop, busy, bi: int, crop_q=None):
     """One process = one card = one model. in_q items: (t_enq, cam, payload). Results: (kind, t_enq, t_done, n_jobs) per job."""
     os.environ.update(env)
     wd = Path(f"/tmp/bench_server_cwd_aux_{os.getpid()}_{kind}"); wd.mkdir(parents=True, exist_ok=True); os.chdir(wd)
@@ -265,14 +270,20 @@ def aux_proc(kind: str, a, env: dict, in_q, next_q, res_q, ready, stop, busy, bi
         t_dev = 0.0
         if kind == "plate":
             box = jobs[0][2]
+            payload = box if isinstance(box, np.ndarray) else None            # real main-stream crop from crop_proc
+            if payload is not None:
+                box = (0, 0, 1, 1)
             if mock:
                 time.sleep(a.mock_device_ms / 1000.0); hit = sz_rng.random() < a.plate_hit
             else:
-                x1, y1, x2, y2 = (int(max(v, 0)) for v in box)
-                mx, my = int((x2 - x1) * 0.04), int((y2 - y1) * 0.04)
-                crop = sample[max(y1 - my, 0):min(y2 + my, SIZE), max(x1 - mx, 0):min(x2 + mx, SIZE)]
-                if crop.shape[0] < 8 or crop.shape[1] < 8:
-                    crop = sample[100:260, 100:360]
+                if payload is not None:
+                    crop = payload
+                else:
+                    x1, y1, x2, y2 = (int(max(v, 0)) for v in box)
+                    mx, my = int((x2 - x1) * 0.04), int((y2 - y1) * 0.04)
+                    crop = sample[max(y1 - my, 0):min(y2 + my, SIZE), max(x1 - mx, 0):min(x2 + mx, SIZE)]
+                    if crop.shape[0] < 8 or crop.shape[1] < 8:
+                        crop = sample[100:260, 100:360]
                 x = fast_letterbox(crop, psz)
                 t0 = time.time()
                 with torch.no_grad():
@@ -308,7 +319,11 @@ def aux_proc(kind: str, a, env: dict, in_q, next_q, res_q, ready, stop, busy, bi
             if next_q is not None:
                 for _ in range(nface):
                     if sz_rng.random() < a.aro_per_face_frame:
-                        next_q.put((time.time(), jobs[0][1], None))
+                        if crop_q is not None:                           # main-stream face crop first (random face-sized box)
+                            cx, cy, sz = sz_rng.uniform(80, 560), sz_rng.uniform(80, 560), sz_rng.uniform(28, 60)
+                            crop_q.put((time.time(), jobs[0][1], "aroface", (cx - sz / 2, cy - sz / 2, cx + sz / 2, cy + sz / 2)))
+                        else:
+                            next_q.put((time.time(), jobs[0][1], None))
         else:
             if mock:
                 time.sleep(a.mock_device_ms / 1000.0)
@@ -321,6 +336,97 @@ def aux_proc(kind: str, a, env: dict, in_q, next_q, res_q, ready, stop, busy, bi
         busy[bi] += (a.mock_device_ms / 1000.0) if mock else t_dev
         for j in jobs:
             out.append((kind, j[0], t3, 1))
+        if t3 - t_flush > 0.5:
+            res_q.put(out); out, t_flush = [], t3
+    if out:
+        res_q.put(out)
+
+
+# ------------------------------------------------------------------------------------------------ main-stream crop service
+def _ffmpeg_cpu(a, env: dict, args: list) -> float:
+    """CPU seconds (user+sys, incl. children threads) of one ffmpeg run, via wait4/rusage."""
+    import subprocess
+    p = subprocess.Popen([a.ffmpeg, "-v", "error", "-nostdin"] + args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+    _, _, ru = os.wait4(p.pid, 0)
+    try:
+        p.wait()
+    except ChildProcessError:
+        pass
+    return ru.ru_utime + ru.ru_stime
+
+
+def calibrate_main(a, env: dict, info: dict) -> dict:
+    """Measure the marginal decode CPU per full-resolution frame (ms) with real ffmpeg, extract pool frames into /dev/shm (.npy),
+    and return the info dict extended with f_ms, init_ms, pool paths."""
+    import subprocess, tempfile
+    f_runs = []
+    for _ in range(3):
+        c1 = _ffmpeg_cpu(a, env, ["-threads", "1", "-i", a.crop_main, "-frames:v", "1", "-f", "null", "-"])
+        c51 = _ffmpeg_cpu(a, env, ["-threads", "1", "-i", a.crop_main, "-frames:v", "51", "-f", "null", "-"])
+        f_runs.append(((c51 - c1) / 50.0 * 1000.0, c1 * 1000.0))
+    f_ms = sorted(v[0] for v in f_runs)[1]
+    init_ms = max(sorted(v[1] for v in f_runs)[1] - f_ms, 0.0)
+    d = Path(tempfile.mkdtemp(prefix="bench_main_", dir="/dev/shm" if Path("/dev/shm").is_dir() else None))
+    paths = []
+    W, H = info["w"], info["h"]
+    for k in range(a.crop_pool):
+        ss = (k + 0.5) * max(info["dur"] - 1.0, 1.0) / a.crop_pool
+        raw = subprocess.run([a.ffmpeg, "-v", "error", "-nostdin", "-ss", f"{ss:.2f}", "-i", a.crop_main, "-frames:v", "1", "-pix_fmt", "rgb24",
+                              "-f", "rawvideo", "pipe:1"], capture_output=True, env=env).stdout
+        if len(raw) != W * H * 3:
+            continue
+        path = d / f"f{k}.npy"
+        np.save(path, np.frombuffer(raw, np.uint8).reshape(H, W, 3))
+        paths.append(str(path))
+    if not paths:
+        raise SystemExit("could not extract pool frames from --crop-main")
+    return dict(info, f_ms=f_ms, init_ms=init_ms, pool=paths, tmpdir=str(d))
+
+
+def crop_proc(i: int, a, in_q, out_qs: dict, drops, dindex: dict, res_q, ready, stop, busy, bi: int, main_info: dict, busy_raw=None):
+    """CPU worker: for each (t_enq, cam, target, box640) job burn the decode CPU of an on-demand main-stream decode, then cut the box
+    (mapped from the 640x640 letterboxed detection frame to full resolution) from a real full-res frame. busy[bi] accumulates the burnt
+    CPU seconds. Output crop (uint8 HxWx3) goes to out_qs[target]."""
+    sys.path.insert(0, str(HERE))
+    W, H, fps_clip = main_info["w"], main_info["h"], 25.0
+    r = min(SIZE / W, SIZE / H)
+    left, top = (SIZE - W * r) / 2, (SIZE - H * r) / 2
+    pool = [np.load(pth, mmap_mode="r") for pth in main_info["pool"]]
+    f_ms, gop_s = main_info["f_ms"], a.crop_gop_seconds
+    rnd = random.Random(1000 + i)
+    ready.put((f"crop_{i}", bi))
+    out, t_flush = [], time.time()
+    while not stop.is_set():
+        try:
+            t_enq, cam, target, box = in_q.get(timeout=0.2)
+        except pyqueue.Empty:
+            continue
+        x1, y1, x2, y2 = box
+        mx, my = (x2 - x1) * 0.06, (y2 - y1) * 0.06
+        fx1, fy1 = max(int((x1 - mx - left) / r), 0), max(int((y1 - my - top) / r), 0)
+        fx2, fy2 = min(int((x2 + mx - left) / r), W), min(int((y2 + my - top) / r), H)
+        if fx2 - fx1 < 16 or fy2 - fy1 < 16:
+            continue
+        n_frames = 1 if a.crop_mode == "key" else 1 + int(rnd.uniform(0.0, gop_s) * fps_clip)   # frames decoded from the previous keyframe
+        cost = n_frames * f_ms / 1000.0
+        t_end = time.thread_time() + cost                                                          # burn real CPU time (not wall)
+        while time.thread_time() < t_end:
+            pass
+        crop = np.ascontiguousarray(pool[rnd.randrange(len(pool))][fy1:fy2, fx1:fx2])
+        t3 = time.time()
+        busy[bi] += cost
+        if busy_raw is not None:
+            busy_raw[0] += n_frames
+        q = out_qs[target]
+        try:
+            n_ = q.qsize()
+        except NotImplementedError:
+            n_ = 0
+        if n_ > a.aux_queue_max:
+            drops[dindex[target]] += 1
+        else:
+            q.put((t3, cam, crop))
+        out.append(("crop", t_enq, t3, 1))
         if t3 - t_flush > 0.5:
             res_q.put(out); out, t_flush = [], t3
     if out:
