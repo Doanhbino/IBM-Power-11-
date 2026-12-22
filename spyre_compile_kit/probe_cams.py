@@ -6,8 +6,28 @@ import argparse, json, os, re, subprocess, sys, time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bench_server import load_rtsp_file  # noqa: E402
+
+
+def normalise_rtsp(url: str) -> str:
+    """Percent-encode the password so '@', '$', '#' inside it cannot break the URL (same logic as bench_server.normalise_rtsp; kept here so this
+    script needs only the Python standard library)."""
+    from urllib.parse import quote
+    if not url.lower().startswith("rtsp://"):
+        raise SystemExit("not an rtsp:// URL (line hidden: it may contain a password)")
+    rest = url[7:]
+    sl = rest.find("/", rest.rfind("@") + 1)
+    at = rest.rfind("@", 0, sl if sl >= 0 else len(rest))
+    if at < 0:
+        return url
+    user, _, pw = rest[:at].partition(":")
+    return f"rtsp://{quote(user, safe='')}:{quote(pw, safe='')}@{rest[at + 1:]}"
+
+
+def load_rtsp_file(path: str) -> list[str]:
+    urls = [normalise_rtsp(l.strip()) for l in Path(path).read_text().splitlines() if l.strip() and not l.strip().startswith("#")]
+    if not urls:
+        raise SystemExit(f"{path}: no RTSP URL")
+    return urls
 
 
 def main():
