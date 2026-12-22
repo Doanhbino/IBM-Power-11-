@@ -5,7 +5,7 @@ through an ssh tunnel, nothing is exposed to the network (binds 127.0.0.1 by def
 
   server  (inside the vllm-spyre container, same mounts as bench_server.py; RTSP address in the environment, not on the command line):
       export RTSP_URL='rtsp://USER:PASS@HOST:PORT/Streaming/Channels/102'     # '@' inside the password must be written %40
-      ORT_SITE=/opt/ortsite python3 live_demo.py --ffmpeg /opt/ffenv/bin/ffmpeg --ffmpeg-libs /opt/ffenv/lib --fps 5
+      ORT_SITE=/opt/ortsite python3 live_demo.py --ffmpeg /opt/ffenv/bin/ffmpeg --ffmpeg-libs /opt/ffenv/lib --det-cards 0,2,3
   dev     (separate terminal):   ssh -L 8080:localhost:8080 root@SERVER     then open  http://localhost:8080
   no camera:  --video clip.mp4 (looped, real-time)         dev test without Spyre:  --cpu   (CPU FP32 encoder, ~1-2 s/frame)
 
@@ -55,9 +55,9 @@ def _setup_proc(card: int, name: str, cpu: bool, threads: int):
     return torch
 
 
-def det_worker(a, in_q, out_q, ready):
+def det_worker(a, card, in_q, out_q, ready):
     from bench_aux import fast_letterbox
-    torch = _setup_proc(a.det_card, "det", a.cpu, a.det_threads)
+    torch = _setup_proc(card, "det", a.cpu, a.det_threads)
     import onnxruntime as ort
     import onnx_torch
     from spyre_run_rtdetr import FEATS, SLUG, Pipe, dets as rt_dets
@@ -77,7 +77,7 @@ def det_worker(a, in_q, out_q, ready):
     x0 = np.random.default_rng(0).random((1, 3, 640, 640), dtype=np.float32)
     for _ in range(2):
         dec.run(None, dict(zip(FEATS, encode(x0))))
-    ready.put("det")
+    ready.put(f"det{card}")
     while True:
         item = in_q.get()
         if item is None:
@@ -201,7 +201,8 @@ class Reader(threading.Thread):
             c += ["-re", "-stream_loop", "-1", "-i", a.video]
         else:
             c += ["-rtsp_transport", "tcp", "-i", self.src]
-        return c + ["-an", "-vf", f"fps={a.fps},scale={a.width}:{a.height}", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
+        vf = (f"fps={a.fps}," if a.fps > 0 else "") + f"scale={a.width}:{a.height}"       # fps 0 = every frame the camera sends
+        return c + ["-an", "-vf", vf, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
 
     def run(self):
         a, size = self.a, self.a.width * self.a.height * 3
@@ -303,10 +304,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rtsp", default=None, help="RTSP URL (prefer the RTSP_URL environment variable: a command line is visible in `ps`)")
     ap.add_argument("--video", default=None, help="looped file instead of a camera")
-    ap.add_argument("--fps", type=float, default=5.0); ap.add_argument("--width", type=int, default=1280); ap.add_argument("--height", type=int, default=720)
+    ap.add_argument("--fps", type=float, default=0.0, help="frames per second taken from the camera; 0 = no limit (every frame, camera sends 22-25)"); ap.add_argument("--width", type=int, default=1280); ap.add_argument("--height", type=int, default=720)
     ap.add_argument("--port", type=int, default=8080); ap.add_argument("--bind", default="127.0.0.1")
     ap.add_argument("--cpu", action="store_true", help="dev test without Spyre: FP32 on CPU")
-    ap.add_argument("--det-card", type=int, default=0); ap.add_argument("--face-card", type=int, default=1)
+    ap.add_argument("--det-cards", default="0,2,3", help="comma list of card indexes running RT-DETR in parallel (frames go round-robin), e.g. 0,2,3"); ap.add_argument("--face-card", type=int, default=1)
     ap.add_argument("--no-face", action="store_true")
     ap.add_argument("--conf", type=float, default=0.5); ap.add_argument("--face-conf", type=float, default=0.5)
     ap.add_argument("--scrfd-size", type=int, default=512)
@@ -320,16 +321,19 @@ def main():
     src = a.rtsp or os.environ.get("RTSP_URL")
     if not a.video and not src:
         raise SystemExit("give --video FILE, or an RTSP address in the RTSP_URL environment variable")
+    dcards = [int(x) for x in a.det_cards.split(",")]
+    if not a.no_face and a.face_card in dcards:
+        raise SystemExit("--face-card must not be one of --det-cards (one model per card)")
     ctx = mp.get_context("spawn")
     ready = ctx.Queue(); res_q = ctx.Queue()
-    det_q = ctx.Queue(maxsize=2); face_q = ctx.Queue(maxsize=2)
-    workers = [ctx.Process(target=det_worker, args=(a, det_q, res_q, ready), daemon=True)]
+    det_qs = [ctx.Queue(maxsize=4) for _ in dcards]; face_q = ctx.Queue(maxsize=4)
+    workers = [ctx.Process(target=det_worker, args=(a, c, q, res_q, ready), daemon=True) for c, q in zip(dcards, det_qs)]
     if not a.no_face:
         workers.append(ctx.Process(target=face_worker, args=(a, face_q, res_q, ready), daemon=True))
     for w in workers:
         w.start(); time.sleep(1.0)
     t_w, up = time.time(), set()
-    print(f"loading models ({'CPU FP32' if a.cpu else 'Spyre cards ' + CARDS[a.det_card] + (', ' + CARDS[a.face_card] if not a.no_face else '')}) ...", flush=True)
+    print(f"loading models ({'CPU FP32' if a.cpu else 'Spyre RT-DETR cards ' + ', '.join(CARDS[c] for c in dcards) + (', SCRFD ' + CARDS[a.face_card] if not a.no_face else '')}) ...", flush=True)
     while len(up) < len(workers):
         try:
             up.add(ready.get(timeout=2))
@@ -343,51 +347,54 @@ def main():
     print(f"serving http://{a.bind}:{a.port}  (from the dev machine: ssh -L {a.port}:localhost:{a.port} USER@SERVER)", flush=True)
     rd = Reader(a, src); rd.start()
     trk_p = Tracker()
-    last_n, seq, t_start, lat, tlast = 0, 0, time.time(), [], time.time()
+    last_n, seq, nxt, t_start, lat = 0, 0, 1, time.time(), []
     fps_hist, jpg = [], None
+    window = 2 * len(dcards)                                     # frames in flight; more = higher throughput, more latency
+    pending = {}                                                 # seq -> {"frame", "t_cap", "det", "face", "tm", "need"}
+    nparts = 1 if a.no_face else 2
     try:
         while not (a.seconds and time.time() - t_start > a.seconds):
-            got = rd.get(last_n, 30)
-            if got is None:
-                print("no frame from the source for 30 s", flush=True); continue
-            frame, t_cap, last_n = got
-            seq += 1
-            det_q.put((seq, frame))
-            if not a.no_face:
-                face_q.put((seq, frame))
-            need, det, faces, tm = (2 if not a.no_face else 1), [], [], {}
-            while need:
-                try:
-                    kind, s, r, t = res_q.get(timeout=60)
-                except pyqueue.Empty:
-                    raise SystemExit("worker timeout")
-                if s != seq:
-                    continue
-                need -= 1; tm.update(t)
-                if kind == "det":
-                    det = r
-                else:
-                    faces = r
-            pt = trk_p.update([d[2:] for d in det])
-            t_done = time.time()
-            lat.append((t_done - t_cap) * 1000); lat = lat[-50:]
-            fps_hist.append(t_done); fps_hist = [t for t in fps_hist if t_done - t < 5]
-            fps = (len(fps_hist) - 1) / max(fps_hist[-1] - fps_hist[0], 1e-6) if len(fps_hist) > 1 else 0.0
-            hud = [f"{fps:4.1f} fps | e2e {np.median(lat):.0f} ms | enc {tm.get('encoder_ms', 0):.0f} dec {tm.get('decoder_ms', 0):.0f} face {tm.get('face_ms', 0):.0f} ms",
-                   f"people now {len(pt)} (seen {trk_p.unique}) | faces now {len(faces)}"]
-            im = draw(frame, [(i, b, ok, "person") for i, b, ok in pt], faces, hud)
-            buf = BytesIO(); im.save(buf, "JPEG", quality=80); jpg = buf.getvalue()
-            hub.publish(jpg, {"fps": round(fps, 2), "e2e_ms_p50": round(float(np.median(lat)), 1), "people_now": len(pt), "people_seen": trk_p.unique,
-                              "faces_now": len(faces), **{k: round(v, 1) for k, v in tm.items()}})
-            if seq % 25 == 0:
-                print(hud[0], "|", hud[1], flush=True)
+            if len(pending) < window:                            # take the newest frame only (never a backlog)
+                got = rd.get(last_n, 0.02)
+                if got is not None:
+                    frame, t_cap, last_n = got
+                    seq += 1
+                    pending[seq] = {"frame": frame, "t_cap": t_cap, "det": None, "face": [], "tm": {}, "need": nparts}
+                    det_qs[seq % len(dcards)].put((seq, frame))
+                    if not a.no_face:
+                        face_q.put((seq, frame))
+            try:
+                kind, sq, r, t = res_q.get(timeout=0.005 if len(pending) < window else 0.05)
+                e = pending.get(sq)
+                if e is not None:
+                    e["need"] -= 1; e["tm"].update(t)
+                    e["det" if kind == "det" else "face"] = r
+            except pyqueue.Empty:
+                if any(not w.is_alive() for w in workers):
+                    raise SystemExit("a worker died")
+            while nxt in pending and pending[nxt]["need"] == 0:   # publish strictly in order (tracker needs it)
+                e = pending.pop(nxt); nxt += 1
+                frame, t_cap, det, faces, tm = e["frame"], e["t_cap"], e["det"] or [], e["face"], e["tm"]
+                pt = trk_p.update([d[2:] for d in det])
+                t_done = time.time()
+                lat.append((t_done - t_cap) * 1000); lat = lat[-50:]
+                fps_hist.append(t_done); fps_hist = [x for x in fps_hist if t_done - x < 3]
+                fps = (len(fps_hist) - 1) / max(fps_hist[-1] - fps_hist[0], 1e-6) if len(fps_hist) > 1 else 0.0
+                hud = [f"{fps:4.1f} fps | e2e {np.median(lat):.0f} ms | enc {tm.get('encoder_ms', 0):.0f} dec {tm.get('decoder_ms', 0):.0f} face {tm.get('face_ms', 0):.0f} ms | {len(dcards)} det card(s)",
+                       f"people now {len(pt)} (seen {trk_p.unique}) | faces now {len(faces)}"]
+                im = draw(frame, [(i, b, ok, "person") for i, b, ok in pt], faces, hud)
+                buf = BytesIO(); im.save(buf, "JPEG", quality=80); jpg = buf.getvalue()
+                hub.publish(jpg, {"fps": round(fps, 2), "e2e_ms_p50": round(float(np.median(lat)), 1), "people_now": len(pt), "people_seen": trk_p.unique,
+                                  "faces_now": len(faces), "det_cards": len(dcards), **{k: round(v, 1) for k, v in tm.items()}})
+                if (nxt - 1) % 50 == 0:
+                    print(hud[0], "|", hud[1], flush=True)
     except KeyboardInterrupt:
         pass
     finally:
         rd.stop = True
         if rd.proc:
             rd.proc.kill()
-        for q in (det_q, face_q):
+        for q in (*det_qs, face_q):
             try:
                 q.put_nowait(None)
             except Exception:  # noqa: BLE001
