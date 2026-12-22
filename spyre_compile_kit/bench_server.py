@@ -93,6 +93,26 @@ def pct(v, q: float) -> float:
     return s[min(len(s) - 1, int(round(q / 100 * (len(s) - 1))))] if s else float("nan")
 
 
+def normalise_rtsp(url: str) -> str:
+    """Percent-encode the password so '@', '$', '#' inside it cannot break the URL (the last '@' before the host separates credentials)."""
+    from urllib.parse import quote
+    if not url.lower().startswith("rtsp://"):
+        raise SystemExit("not an rtsp:// URL (line hidden: it may contain a password)")
+    rest = url[7:]
+    at = rest.rfind("@", 0, rest.find("/", rest.rfind("@") + 1) if rest.find("/", rest.rfind("@") + 1) >= 0 else len(rest))
+    if at < 0:
+        return url
+    user, _, pw = rest[:at].partition(":")
+    return f"rtsp://{quote(user, safe='')}:{quote(pw, safe='')}@{rest[at + 1:]}"
+
+
+def load_rtsp_file(path: str) -> list[str]:
+    urls = [normalise_rtsp(l.strip()) for l in Path(path).read_text().splitlines() if l.strip() and not l.strip().startswith("#")]
+    if not urls:
+        raise SystemExit(f"{path}: no RTSP URL")
+    return urls
+
+
 # ----------------------------------------------------------------------------------------------- camera feeder process
 def camera_proc(cam: int, card: int, a, video: str | None, frames_dir: str | None, shm_name: str, free_q, job_q,
                 stop, started, ffpids, captured, dropped, offset_s: float):
@@ -102,9 +122,14 @@ def camera_proc(cam: int, card: int, a, video: str | None, frames_dir: str | Non
     try:
         if video:
             vf = (f"fps={a.fps},scale={SIZE}:-2:flags=bilinear,pad={SIZE}:{SIZE}:(ow-iw)/2:(oh-ih)/2:color=0x727272")
-            cmd = [a.ffmpeg, "-v", "error", "-nostdin", "-re", "-stream_loop", "-1"]
-            if offset_s > 0:
-                cmd += ["-ss", f"{offset_s:.2f}"]
+            urls = getattr(a, "rtsp_urls", None)
+            if urls:                                    # real cameras: no looping / pacing, the camera sets the rate
+                video = urls[cam % len(urls)]
+                cmd = [a.ffmpeg, "-v", "error", "-nostdin", "-rtsp_transport", "tcp", "-timeout", "15000000"]
+            else:
+                cmd = [a.ffmpeg, "-v", "error", "-nostdin", "-re", "-stream_loop", "-1"]
+                if offset_s > 0:
+                    cmd += ["-ss", f"{offset_s:.2f}"]
             if a.ff_filter_threads:
                 cmd += ["-filter_threads", str(a.ff_filter_threads), "-filter_complex_threads", str(a.ff_filter_threads)]
             cmd += ["-threads", str(a.ff_threads), "-i", video, "-vf", vf, "-an", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
@@ -601,6 +626,8 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--video", help="looping video file used by every simulated camera (use real 4MP H.265 footage)")
+    ap.add_argument("--rtsp-file", help="text file, one RTSP URL per line (# = comment); camera i uses line i mod n. Real cameras instead of a looping file. "
+                                        "Keep this file out of git (it holds passwords). Detection only: cannot be combined with --aux/--crop-main")
     ap.add_argument("--detector", choices=["yolo11m", "rtdetr"], default="yolo11m",
                     help="rtdetr: encoder on Spyre (A, CPU AIFI, C) + decoder on CPU (onnxruntime needed in this Python)")
     ap.add_argument("--decoder-onnx", default="decoder_cut.onnx", help="decoder file under models/rtdetrv2_r18_enc3 (e.g. decoder_cut_q300_r.onnx = enc_bbox_head after TopK, exact)")
@@ -661,25 +688,31 @@ def main() -> None:
     ap.add_argument("--out-dir", default="results_run/bench_server")
     a = ap.parse_args()
 
+    if a.rtsp_file:
+        if a.aux or a.crop_main:
+            raise SystemExit("--rtsp-file is detection only (no --aux / --crop-main)")
+        a.rtsp_urls = load_rtsp_file(a.rtsp_file)
+        a.source = "ffmpeg"; a.video = "rtsp"          # sentinel: the real URL is chosen per camera in camera_proc
+        print(f"[bench] {len(a.rtsp_urls)} real camera(s) from {a.rtsp_file}; camera i uses stream i mod {len(a.rtsp_urls)}", flush=True)
     video = a.video if a.source != "frames" else None
     if a.source is None:
         a.source = "ffmpeg" if a.video else "frames"
         video = a.video if a.source == "ffmpeg" else None
     if a.source == "ffmpeg":
-        if not a.video or not Path(a.video).is_file():
+        if not a.rtsp_file and (not a.video or not Path(a.video).is_file()):
             raise SystemExit("--video file required for --source ffmpeg")
         if not shutil.which(a.ffmpeg):
             raise SystemExit("ffmpeg not found here; use --source frames --frames DIR (decode cost then not measured) or --ffmpeg PATH")
         # pre-flight: this ffmpeg must really decode this file (Red Hat's ffmpeg-free has no H.264/H.265 decoder)
         pf = subprocess.run([a.ffmpeg, "-v", "error", "-nostdin", "-i", a.video, "-frames:v", "5", "-f", "null", "-"],
-                            capture_output=True, text=True, env=ffmpeg_env(a))
-        if pf.returncode != 0 or pf.stderr.strip():
+                            capture_output=True, text=True, env=ffmpeg_env(a)) if not a.rtsp_file else None
+        if pf is not None and (pf.returncode != 0 or pf.stderr.strip()):
             raise SystemExit("ffmpeg cannot decode the video:\n" + (pf.stderr.strip() or f"exit code {pf.returncode}")[-800:] +
                              "\n-> use an ffmpeg with the codec: --ffmpeg PATH [--ffmpeg-libs DIR], or --source frames")
     elif not a.frames:
         raise SystemExit("--frames DIR required for --source frames")
     video_dur = 0.0
-    if video and shutil.which(a.ffmpeg.replace("ffmpeg", "ffprobe")):
+    if video and not a.rtsp_file and shutil.which(a.ffmpeg.replace("ffmpeg", "ffprobe")):
         r = subprocess.run([a.ffmpeg.replace("ffmpeg", "ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video], capture_output=True, text=True)
         try:
             video_dur = float(r.stdout.strip())
