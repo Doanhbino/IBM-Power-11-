@@ -60,7 +60,8 @@ class Cascade:
     def __init__(self, a, detector: str):
         self.a, self.detector = a, detector
         self.tracks: dict = {}
-        self.stats = {"frames": 0, "vehicle_dets": 0, "vehicle_tracks": 0, "plate_jobs": 0, "person_tracks": 0, "face_jobs": 0}
+        self.stats = {"frames": 0, "vehicle_dets": 0, "vehicle_tracks": 0, "plate_jobs": 0, "person_tracks": 0, "face_jobs": 0,
+                      "tracks_closed": 0, "closed_age_frames": 0}
 
     def reset(self):
         self.tracks = {}
@@ -73,13 +74,16 @@ class Cascade:
         jobs, used = [], set()
         for b in sorted(boxes, key=lambda x: -(x[3] - x[1]) * (x[4] - x[2])):
             box = b[1:]
-            best, bi = None, 0.3
-            for t in tr:
+            cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+            diag = max(((box[2] - box[0]) ** 2 + (box[3] - box[1]) ** 2) ** 0.5, 1.0)
+            best, bd = None, 1e18
+            for t in tr:                                   # match: IoU above --track-iou OR centre distance below --track-dist box diagonals
                 if id(t) in used:
                     continue
-                v = _iou(t["box"], box)
-                if v > bi:
-                    best, bi = t, v
+                tb = t["box"]
+                d = ((((tb[0] + tb[2]) / 2 - cx) ** 2 + ((tb[1] + tb[3]) / 2 - cy) ** 2) ** 0.5) / diag
+                if (_iou(tb, box) > self.a.track_iou or d < self.a.track_dist) and d < bd:
+                    best, bd = t, d
             if best is None:
                 best = {"box": box, "age": 0, "miss": 0, "att": 0, "last": -10 ** 9}
                 tr.append(best)
@@ -89,6 +93,9 @@ class Cascade:
             if best["att"] < max_att and (box[3] - box[1]) >= min_h and best["age"] - best["last"] >= retry:
                 best["att"] += 1; best["last"] = best["age"]
                 jobs.append(box)
+        for t in tr:
+            if t["miss"] > self.a.track_max_miss:
+                self.stats["tracks_closed"] += 1; self.stats["closed_age_frames"] += t["age"]
         tr[:] = [t for t in tr if t["miss"] <= self.a.track_max_miss]
         return jobs
 

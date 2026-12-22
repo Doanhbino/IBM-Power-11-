@@ -532,7 +532,12 @@ def run_step(ctx, a, N: int, cards: int, shms, free_qs, job_qs, workers, results
             aux_rep[kd] = {"jobs_per_s": round(done / dur, 2), "p50_ms": round(pct(mine, 50), 1) if mine else None,
                            "p95_ms": round(pct(mine, 95), 1) if mine else None, "queue_drops": dr,
                            "card_busy_pct": round(100 * (busyx1[j] - busyx0[j]) / dur, 1), "ok": ok_k}
-        aux_rep["cascade"] = casc_stats
+        cs = dict(casc_stats)
+        if cs.get("tracks_closed"):
+            cs["mean_closed_track_life_frames"] = round(cs["closed_age_frames"] / cs["tracks_closed"], 1)
+        if cs.get("frames"):
+            cs["vehicles_per_frame"] = round(cs["vehicle_dets"] / cs["frames"], 2)
+        aux_rep["cascade"] = cs
     cams_ok = sum(1 for c in per_cam if c["ok"])
     capture_short = [c["cam"] for c in per_cam if c["capture_fps"] < 0.97 * a.fps]
     tot_fps = len(rs) / dur
@@ -627,6 +632,8 @@ def main() -> None:
     ap.add_argument("--plate-min-px", type=float, default=40, help="vehicle box height (px of the 640 frame) needed to try a plate")
     ap.add_argument("--plate-hit", type=float, default=0.6, help="fraction of plate jobs that find a plate -> OCR job")
     ap.add_argument("--track-max-miss", type=int, default=5, help="frames a track survives without a match")
+    ap.add_argument("--track-iou", type=float, default=0.15, help="tracker: min IoU to continue a track")
+    ap.add_argument("--track-dist", type=float, default=0.8, help="tracker: or max centre distance in box diagonals (5 FPS: vehicles move a lot between frames)")
     ap.add_argument("--face-mode", choices=["frame", "person"], default="frame", help="frame: SCRFD every frame; person: per person track")
     ap.add_argument("--face-cams-frac", type=float, default=0.25, help="fraction of cameras with the face branch on")
     ap.add_argument("--face-min-px", type=float, default=60, help="person box height needed for a face attempt (--face-mode person)")
