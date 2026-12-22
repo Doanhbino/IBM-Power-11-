@@ -88,7 +88,7 @@ def det_worker(a, card, in_q, out_q, ready):
         feats = encode(x)
         t1 = time.time()
         logits, boxes = dec.run(None, dict(zip(FEATS, feats)))
-        found = rt_dets(logits, boxes, a.conf)                       # (cls, score, [cx, cy, w, h] normalised to the 640 input)
+        found = rt_dets(logits, boxes, a.det_low)                     # (cls, score, [cx, cy, w, h] normalised to the 640 input)
         t2 = time.time()
         res = []
         if found:
@@ -138,50 +138,148 @@ def face_worker(a, in_q, out_q, ready):
 
 
 # -------------------------------------------------------------------------------------------------------------- tracker
+try:
+    from scipy.optimize import linear_sum_assignment as _lsa
+except Exception:  # noqa: BLE001
+    _lsa = None
+
+
+def _assign(cost, thr):
+    """min-cost assignment on a cost matrix (1 - IoU); pairs with cost > thr are rejected. scipy if present, else greedy."""
+    if cost.size == 0:
+        return [], list(range(cost.shape[0])), list(range(cost.shape[1]))
+    if _lsa is not None:
+        r, c = _lsa(cost)
+        pairs = [(i, j) for i, j in zip(r, c) if cost[i, j] <= thr]
+    else:
+        pairs, used_r, used_c = [], set(), set()
+        for i, j in sorted(np.ndindex(*cost.shape), key=lambda ij: cost[ij]):
+            if cost[i, j] > thr:
+                break
+            if i not in used_r and j not in used_c:
+                pairs.append((i, j)); used_r.add(i); used_c.add(j)
+    mr, mc = {i for i, _ in pairs}, {j for _, j in pairs}
+    return pairs, [i for i in range(cost.shape[0]) if i not in mr], [j for j in range(cost.shape[1]) if j not in mc]
+
+
+def _iou_matrix(a, b):
+    a, b = np.asarray(a, np.float32).reshape(-1, 4), np.asarray(b, np.float32).reshape(-1, 4)
+    if not len(a) or not len(b):
+        return np.zeros((len(a), len(b)), np.float32)
+    iw = np.clip(np.minimum(a[:, None, 2], b[None, :, 2]) - np.maximum(a[:, None, 0], b[None, :, 0]), 0, None)
+    ih = np.clip(np.minimum(a[:, None, 3], b[None, :, 3]) - np.maximum(a[:, None, 1], b[None, :, 1]), 0, None)
+    i = iw * ih
+    return i / np.maximum((a[:, 2] - a[:, 0])[:, None] * (a[:, 3] - a[:, 1])[:, None] + ((b[:, 2] - b[:, 0]) * (b[:, 3] - b[:, 1]))[None] - i, 1e-9)
+
+
+class _KF:
+    """Constant-velocity Kalman filter on (cx, cy, aspect w/h, h), as in ByteTrack."""
+    wp, wv = 1 / 20, 1 / 160
+
+    def __init__(self):
+        self.F = np.eye(8); self.F[:4, 4:] = np.eye(4)
+        self.H = np.eye(4, 8)
+
+    def initiate(self, z):
+        h = z[3]
+        std = [2 * self.wp * h, 2 * self.wp * h, 1e-2, 2 * self.wp * h, 10 * self.wv * h, 10 * self.wv * h, 1e-5, 10 * self.wv * h]
+        return np.r_[z, np.zeros(4)], np.diag(np.square(std))
+
+    def predict(self, m, P):
+        h = m[3]
+        q = np.diag(np.square([self.wp * h, self.wp * h, 1e-2, self.wp * h, self.wv * h, self.wv * h, 1e-5, self.wv * h]))
+        return self.F @ m, self.F @ P @ self.F.T + q
+
+    def update(self, m, P, z):
+        h = m[3]
+        R = np.diag(np.square([self.wp * h, self.wp * h, 1e-1, self.wp * h]))
+        S = self.H @ P @ self.H.T + R
+        K = P @ self.H.T @ np.linalg.inv(S)
+        return m + K @ (z - self.H @ m), P - K @ S @ K.T
+
+
+def _to_z(b):
+    w, h = b[2] - b[0], max(b[3] - b[1], 1e-3)
+    return np.array([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, w / h, h])
+
+
+def _to_box(m):
+    w = m[2] * m[3]
+    return (m[0] - w / 2, m[1] - m[3] / 2, m[0] + w / 2, m[1] + m[3] / 2)
+
+
 class Tracker:
-    """Greedy IoU / centre-distance tracker. A track becomes 'confirmed' after 2 hits; `unique` counts confirmed tracks ever created."""
+    """ByteTrack-style people tracker: Kalman prediction, two-stage association (confident detections first, then low-score ones are
+    allowed to keep an existing track alive), tracks kept `lost_s` seconds through occlusion. A new track needs a confident detection
+    (>= new_score) and `confirm` hits before it gets an ID on screen and counts in `unique`. Optional counting line (frame fractions
+    x1,y1,x2,y2): a confirmed track whose foot point crosses the segment counts as 'in' (left -> right of the line direction) or 'out'."""
 
-    def __init__(self, max_miss=8):
-        self.t, self.next, self.max_miss, self.unique = {}, 1, max_miss, 0
+    def __init__(self, high=0.5, low=0.25, new_score=0.6, confirm=3, lost_s=2.0, match_iou=0.3, line=None, size=(1280, 720)):
+        self.kf, self.t, self.next, self.unique = _KF(), [], 1, 0
+        self.high, self.low, self.new_score, self.confirm, self.lost_s, self.match_iou = high, low, new_score, confirm, lost_s, match_iou
+        self.line = None if line is None else (line[0] * size[0], line[1] * size[1], line[2] * size[0], line[3] * size[1])
+        self.n_in = self.n_out = 0
 
-    @staticmethod
-    def _iou(a, b):
-        iw, ih = max(0.0, min(a[2], b[2]) - max(a[0], b[0])), max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
-        i = iw * ih
-        return i / max((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i, 1e-9)
+    def _cross(self, p0, p1):
+        """+1 / -1 when the step p0 -> p1 crosses the counting segment (sign = side it ends on), else 0."""
+        (x1, y1, x2, y2), side = self.line, None
+        def side(p):
+            return (x2 - x1) * (p[1] - y1) - (y2 - y1) * (p[0] - x1)
+        s0, s1 = side(p0), side(p1)
+        if s0 * s1 >= 0:
+            return 0
+        dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+        d0 = dx * (y1 - p0[1]) - dy * (x1 - p0[0])                  # are the line's end points on opposite sides of the step?
+        d1 = dx * (y2 - p0[1]) - dy * (x2 - p0[0])
+        if d0 * d1 > 0:
+            return 0
+        return 1 if s1 > 0 else -1
 
-    def update(self, boxes):
-        """boxes: list of (x1,y1,x2,y2). Returns [(track_id, box, confirmed)]."""
-        used, out = set(), []
-        for tid, tr in list(self.t.items()):
-            best, bj = 0.0, -1
-            for j, b in enumerate(boxes):
-                if j in used:
-                    continue
-                v = self._iou(tr["box"], b)
-                if v < 0.2:                                           # fall back to centre distance (fast motion at 5 fps)
-                    cx, cy = (tr["box"][0] + tr["box"][2]) / 2, (tr["box"][1] + tr["box"][3]) / 2
-                    bx, by = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
-                    diag = max(((tr["box"][2] - tr["box"][0]) ** 2 + (tr["box"][3] - tr["box"][1]) ** 2) ** 0.5, 1.0)
-                    d = ((cx - bx) ** 2 + (cy - by) ** 2) ** 0.5 / diag
-                    v = 0.2 if d < 0.6 else 0.0
-                if v > best:
-                    best, bj = v, j
-            if bj >= 0:
-                used.add(bj); tr.update(box=boxes[bj], miss=0, hits=tr["hits"] + 1)
-                if tr["hits"] == 2:
-                    self.unique += 1
-            else:
+    def update(self, dets, now):
+        """dets: [(score, (x1,y1,x2,y2))]. Returns [(id, box, True)] for the confirmed tracks seen in this frame."""
+        for tr in self.t:
+            tr["m"], tr["P"] = self.kf.predict(tr["m"], tr["P"])
+        hi = [d for d in dets if d[0] >= self.high]
+        lo = [d for d in dets if self.low <= d[0] < self.high]
+        pbox = [_to_box(tr["m"]) for tr in self.t]
+        matched = set()
+        pairs, ut, uh = _assign(1 - _iou_matrix(pbox, [d[1] for d in hi]), 1 - self.match_iou)
+        for ti, di in pairs:
+            self._hit(self.t[ti], hi[di], now); matched.add(ti)
+        rest = [ti for ti in ut if self.t[ti]["miss"] == 0]          # only tracks that were visible last frame may be rescued by low scores
+        pairs2, _, _ = _assign(1 - _iou_matrix([pbox[ti] for ti in rest], [d[1] for d in lo]), 0.5)
+        for ri, di in pairs2:
+            self._hit(self.t[rest[ri]], lo[di], now); matched.add(rest[ri])
+        for di in uh:
+            if hi[di][0] >= self.new_score:
+                m, P = self.kf.initiate(_to_z(hi[di][1]))
+                self.t.append({"id": self.next, "m": m, "P": P, "hits": 1, "miss": 0, "t_seen": now, "ok": False, "foot": None}); self.next += 1
+        out = []
+        for ti, tr in enumerate(self.t):
+            if ti not in matched and tr["t_seen"] != now:
                 tr["miss"] += 1
-                if tr["miss"] > self.max_miss:
-                    del self.t[tid]
-        for j, b in enumerate(boxes):
-            if j not in used:
-                self.t[self.next] = {"box": b, "miss": 0, "hits": 1}; self.next += 1
-        for tid, tr in self.t.items():
-            if tr["miss"] == 0:
-                out.append((tid, tr["box"], tr["hits"] >= 2))
+        keep = []
+        for tr in self.t:
+            dead = (not tr["ok"] and tr["miss"] > 0) or (now - tr["t_seen"] > self.lost_s)
+            if dead:
+                continue
+            keep.append(tr)
+            if tr["t_seen"] == now and tr["ok"]:
+                out.append((tr["id"], _to_box(tr["m"]), True))
+        self.t = keep
         return out
+
+    def _hit(self, tr, det, now):
+        tr["m"], tr["P"] = self.kf.update(tr["m"], tr["P"], _to_z(det[1]))
+        tr["hits"] += 1; tr["miss"] = 0; tr["t_seen"] = now
+        if not tr["ok"] and tr["hits"] >= self.confirm:
+            tr["ok"] = True; self.unique += 1
+        if tr["ok"] and self.line is not None:
+            b = _to_box(tr["m"]); foot = ((b[0] + b[2]) / 2, b[3])
+            if tr["foot"] is not None:
+                c = self._cross(tr["foot"], foot)
+                self.n_in += c > 0; self.n_out += c < 0
+            tr["foot"] = foot
 
 
 # --------------------------------------------------------------------------------------------------------------- video
@@ -281,7 +379,7 @@ def make_handler(hub):
 
 
 # ----------------------------------------------------------------------------------------------------------------- draw
-def draw(frame, persons, faces, hud):
+def draw(frame, persons, faces, hud, line=None):
     from PIL import Image, ImageDraw, ImageFont
     im = Image.fromarray(frame)
     d = ImageDraw.Draw(im)
@@ -294,9 +392,17 @@ def draw(frame, persons, faces, hud):
         d.rectangle(b, outline=col, width=2); d.text((b[0] + 3, max(b[1] - 18, 0)), f"{label} #{tid}", fill=col, font=font)
     for s, x1, y1, x2, y2 in faces:
         d.rectangle((x1, y1, x2, y2), outline=(255, 60, 60), width=2); d.text((x1, max(y1 - 16, 0)), f"face {s:.2f}", fill=(255, 60, 60), font=font)
+    if line:
+        d.line(line, fill=(255, 220, 0), width=3)
+        dx, dy = line[2] - line[0], line[3] - line[1]
+        n = max((dx * dx + dy * dy) ** 0.5, 1.0)
+        mx, my = (line[0] + line[2]) / 2, (line[1] + line[3]) / 2
+        nx, ny = -dy / n, dx / n                                   # "in" = crossing towards this side
+        d.line((mx, my, mx + nx * 60, my + ny * 60), fill=(255, 220, 0), width=3)
+        d.text((mx + nx * 66, my + ny * 66), "IN", fill=(255, 220, 0), font=font)
     y = 4
-    for line in hud:
-        d.rectangle((2, y, 2 + 9 * len(line), y + 20), fill=(0, 0, 0)); d.text((6, y + 1), line, fill=(255, 255, 255), font=font); y += 22
+    for txt in hud:
+        d.rectangle((2, y, 2 + 9 * len(txt), y + 20), fill=(0, 0, 0)); d.text((6, y + 1), txt, fill=(255, 255, 255), font=font); y += 22
     return im
 
 
@@ -309,6 +415,9 @@ def main():
     ap.add_argument("--cpu", action="store_true", help="dev test without Spyre: FP32 on CPU")
     ap.add_argument("--det-cards", default="0,2,3", help="comma list of card indexes running RT-DETR in parallel (frames go round-robin), e.g. 0,2,3"); ap.add_argument("--face-card", type=int, default=1)
     ap.add_argument("--no-face", action="store_true")
+    ap.add_argument("--det-low", type=float, default=0.25, help="lowest RT-DETR score kept (tracker uses low scores to keep existing tracks)")
+    ap.add_argument("--line", default=None, help="counting line as frame fractions x1,y1,x2,y2 (e.g. 0.3,0.6,0.9,0.6); crossings counted in/out")
+    ap.add_argument("--lost-s", type=float, default=2.0, help="seconds a track survives without a detection (occlusion)")
     ap.add_argument("--conf", type=float, default=0.5); ap.add_argument("--face-conf", type=float, default=0.5)
     ap.add_argument("--scrfd-size", type=int, default=512)
     ap.add_argument("--decoder-onnx", default="decoder_cut_q300_r.onnx"); ap.add_argument("--dec-threads", type=int, default=4)
@@ -346,7 +455,8 @@ def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     print(f"serving http://{a.bind}:{a.port}  (from the dev machine: ssh -L {a.port}:localhost:{a.port} USER@SERVER)", flush=True)
     rd = Reader(a, src); rd.start()
-    trk_p = Tracker()
+    line = [float(v) for v in a.line.split(",")] if a.line else None
+    trk_p = Tracker(high=a.conf, low=a.det_low, lost_s=a.lost_s, line=line, size=(a.width, a.height))
     last_n, seq, nxt, t_start, lat = 0, 0, 1, time.time(), []
     fps_hist, jpg = [], None
     window = 2 * len(dcards)                                     # frames in flight; more = higher throughput, more latency
@@ -375,16 +485,16 @@ def main():
             while nxt in pending and pending[nxt]["need"] == 0:   # publish strictly in order (tracker needs it)
                 e = pending.pop(nxt); nxt += 1
                 frame, t_cap, det, faces, tm = e["frame"], e["t_cap"], e["det"] or [], e["face"], e["tm"]
-                pt = trk_p.update([d[2:] for d in det])
+                pt = trk_p.update([(d[1], tuple(d[2:])) for d in det], t_cap)
                 t_done = time.time()
                 lat.append((t_done - t_cap) * 1000); lat = lat[-50:]
                 fps_hist.append(t_done); fps_hist = [x for x in fps_hist if t_done - x < 3]
                 fps = (len(fps_hist) - 1) / max(fps_hist[-1] - fps_hist[0], 1e-6) if len(fps_hist) > 1 else 0.0
                 hud = [f"{fps:4.1f} fps | e2e {np.median(lat):.0f} ms | enc {tm.get('encoder_ms', 0):.0f} dec {tm.get('decoder_ms', 0):.0f} face {tm.get('face_ms', 0):.0f} ms | {len(dcards)} det card(s)",
-                       f"people now {len(pt)} (seen {trk_p.unique}) | faces now {len(faces)}"]
-                im = draw(frame, [(i, b, ok, "person") for i, b, ok in pt], faces, hud)
+                       f"people now {len(pt)} (tracks {trk_p.unique})" + (f" | in {trk_p.n_in} out {trk_p.n_out}" if line else "") + f" | faces now {len(faces)}"]
+                im = draw(frame, [(i, b, ok, "person") for i, b, ok in pt], faces, hud, trk_p.line)
                 buf = BytesIO(); im.save(buf, "JPEG", quality=80); jpg = buf.getvalue()
-                hub.publish(jpg, {"fps": round(fps, 2), "e2e_ms_p50": round(float(np.median(lat)), 1), "people_now": len(pt), "people_seen": trk_p.unique,
+                hub.publish(jpg, {"fps": round(fps, 2), "e2e_ms_p50": round(float(np.median(lat)), 1), "people_now": len(pt), "people_tracks": trk_p.unique, "line_in": trk_p.n_in, "line_out": trk_p.n_out,
                                   "faces_now": len(faces), "det_cards": len(dcards), **{k: round(v, 1) for k, v in tm.items()}})
                 if (nxt - 1) % 50 == 0:
                     print(hud[0], "|", hud[1], flush=True)
