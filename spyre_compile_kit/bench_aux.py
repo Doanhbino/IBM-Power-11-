@@ -413,6 +413,10 @@ def crop_proc(i: int, a, in_q, out_qs: dict, drops, dindex: dict, res_q, ready, 
         while time.thread_time() < t_end:
             pass
         crop = np.ascontiguousarray(pool[rnd.randrange(len(pool))][fy1:fy2, fx1:fx2])
+        if target == "plate" and max(crop.shape[:2]) > 640:       # shrink here (CPU worker pool) so the single plate process only does letterbox+device
+            from PIL import Image
+            ch, cw = crop.shape[:2]; rr = 640.0 / max(ch, cw)
+            crop = np.asarray(Image.fromarray(crop).resize((max(int(cw * rr), 1), max(int(ch * rr), 1)), Image.BILINEAR))
         t3 = time.time()
         busy[bi] += cost
         if busy_raw is not None:
