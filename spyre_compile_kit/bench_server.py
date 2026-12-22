@@ -627,7 +627,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--video", help="looping video file used by every simulated camera (use real 4MP H.265 footage)")
     ap.add_argument("--rtsp-file", help="text file, one RTSP URL per line (# = comment); camera i uses line i mod n. Real cameras instead of a looping file. "
-                                        "Keep this file out of git (it holds passwords). Detection only: cannot be combined with --aux/--crop-main")
+                                        "Keep this file out of git (it holds passwords). Works with --aux (cascade jobs from real detections, fixed sample pixels); not with --crop-main")
     ap.add_argument("--detector", choices=["yolo11m", "rtdetr"], default="yolo11m",
                     help="rtdetr: encoder on Spyre (A, CPU AIFI, C) + decoder on CPU (onnxruntime needed in this Python)")
     ap.add_argument("--decoder-onnx", default="decoder_cut.onnx", help="decoder file under models/rtdetrv2_r18_enc3 (e.g. decoder_cut_q300_r.onnx = enc_bbox_head after TopK, exact)")
@@ -689,8 +689,9 @@ def main() -> None:
     a = ap.parse_args()
 
     if a.rtsp_file:
-        if a.aux or a.crop_main:
-            raise SystemExit("--rtsp-file is detection only (no --aux / --crop-main)")
+        if a.crop_main:
+            raise SystemExit("--rtsp-file cannot be combined with --crop-main (crops are cut from a looping main-stream file); "
+                             "--aux works: plate/OCR/face jobs follow the real detections, their pixels are the fixed samples")
         a.rtsp_urls = load_rtsp_file(a.rtsp_file)
         a.source = "ffmpeg"; a.video = "rtsp"          # sentinel: the real URL is chosen per camera in camera_proc
         print(f"[bench] {len(a.rtsp_urls)} real camera(s) from {a.rtsp_file}; camera i uses stream i mod {len(a.rtsp_urls)}", flush=True)
