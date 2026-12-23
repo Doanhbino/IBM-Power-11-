@@ -6,8 +6,8 @@
 //   * RT-DETR decoder (decoder_cut_q300_r.onnx) through the ONNX Runtime C API, one session per worker thread, 1 intra-op thread
 //   * post-processing (sigmoid / max over classes / threshold)
 // What is MODELLED (no C++ API for Spyre exists yet; the card is reachable only through torch_sendnn in Python):
-//   * the Spyre card: a worker per card that sleeps --device-ms per frame (Spyre part A + part C, measured 36-43 ms) and, if given,
-//     burns --aifi-ms of CPU (the CPU AIFI block + Python/torch glue that today runs inside the card worker). With --aifi-ms 0 the CPU
+//   * the Spyre card: a worker per card that takes --device-ms of wall time per frame (the whole encoder call, Python-measured 36-43 ms) and,
+//     if given, spends --aifi-ms of that time burning CPU (the CPU AIFI block + Python/torch glue that today runs inside the card worker). With --aifi-ms 0 the CPU
 //     cost of that block is NOT included, so cameras/server is optimistic by that amount. Calibrate it from the Python bench.
 //   * decoder inputs are fixed random encoder-shaped tensors (op cost does not depend on values; detections are meaningless).
 //
@@ -284,8 +284,10 @@ static void camera_thread(Shared* Sp, int cam, std::string url) {
 static void card_thread(Shared* Sp, int card) {   // modelled Spyre card: serial, one frame at a time
     Shared& S = *Sp; Frame* f;
     while (S.card_q[card]->pop(f)) {
-        std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(S.o->device_ms));
-        if (S.o->aifi_ms > 0) { double e = now_s() + S.o->aifi_ms / 1000.0; volatile double a = 1; while (now_s() < e) a = a * 1.0000001 + 1e-9; }
+        // device_ms is the WHOLE encoder call as the Python card worker sees it (Spyre A + CPU AIFI + Spyre C), so the CPU burn is part of it
+        double aifi = std::min(S.o->aifi_ms, S.o->device_ms);
+        std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(S.o->device_ms - aifi));
+        if (aifi > 0) { double e = now_s() + aifi / 1000.0; volatile double a = 1; while (now_s() < e) a = a * 1.0000001 + 1e-9; }
         S.dec_q.push(f);
     }
 }
@@ -308,8 +310,8 @@ static long read_purr() {
     return -1;
 }
 static long read_timebase() {
-    std::ifstream f("/proc/ppc64/lparcfg"); std::string l;
-    while (std::getline(f, l)) if (l.rfind("timebase", 0) == 0) { auto p = l.find('='); if (p == std::string::npos) p = l.find(':'); return std::atol(l.c_str() + p + 1); }
+    std::ifstream f("/proc/cpuinfo"); std::string l;   // "timebase : 512000000" (same source as bench_server.py)
+    while (std::getline(f, l)) if (l.rfind("timebase", 0) == 0) { auto p = l.find(':'); if (p != std::string::npos) return std::atol(l.c_str() + p + 1); }
     return -1;
 }
 static double cpu_seconds() { rusage r; getrusage(RUSAGE_SELF, &r); return r.ru_utime.tv_sec + r.ru_utime.tv_usec * 1e-6 + r.ru_stime.tv_sec + r.ru_stime.tv_usec * 1e-6; }
