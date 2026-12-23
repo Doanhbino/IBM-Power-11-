@@ -184,6 +184,73 @@ def camera_proc(cam: int, card: int, a, video: str | None, frames_dir: str | Non
         shm.close()
 
 
+_LUT16 = (np.arange(256, dtype=np.float32) * np.float32(1.0 / 255.0)).astype(np.float16)   # same arithmetic as the numpy path below: bit-identical
+
+
+def to_input(frame: np.ndarray, fast: bool) -> np.ndarray:
+    """uint8 [H,W,3] -> contiguous FP16 [1,3,H,W] in 0..1. fast = one table lookup instead of three passes (same values)."""
+    if fast:
+        return np.ascontiguousarray(_LUT16[frame].transpose(2, 0, 1))[None]
+    return np.ascontiguousarray((frame.transpose(2, 0, 1).astype(np.float32) * np.float32(1.0 / 255.0)).astype(np.float16)[None])
+
+
+def overlap_loop(idx, a, ring, free_q, job_q, stop, busy, dev_fn, mock_feats, feat_free_q, fviews, dec_q, dec_drops):
+    """Software pipeline inside one card worker (decoder-pool mode): while the card runs frame N, a thread converts frame N+1 and another
+    copies the result of frame N-1 to shared memory and hands it to the CPU decoder pool. Device calls stay on this thread only."""
+    import threading
+    prep_q, out_q = pyqueue.Queue(maxsize=2), pyqueue.Queue(maxsize=2)
+
+    def put_until(q, item):
+        while not stop.is_set():
+            try:
+                q.put(item, timeout=0.2); return True
+            except pyqueue.Full:
+                continue
+        return False
+
+    def prep():                                           # frame N+1: ring slot -> FP16 tensor
+        while not stop.is_set():
+            try:
+                slot, cam, t_cap = job_q.get(timeout=0.2)
+            except pyqueue.Empty:
+                continue
+            t0 = time.time()
+            x = to_input(ring[slot], a.fast_convert)
+            free_q.put(slot)
+            put_until(prep_q, (x, cam, t_cap, t0))
+
+    def out():                                            # frame N-1: result -> shared memory -> decoder pool
+        while not stop.is_set():
+            try:
+                heads, cam, t_cap, t0, t1, t2 = out_q.get(timeout=0.2)
+            except pyqueue.Empty:
+                continue
+            try:
+                slot2 = feat_free_q.get(timeout=0.5)
+            except pyqueue.Empty:
+                dec_drops[idx] += 1
+                continue
+            for arr, view in zip(heads, fviews[slot2]):
+                view[...] = arr
+            dec_q.put((idx, slot2, cam, t_cap, t0, t1, t2))
+
+    for fn in (prep, out):
+        threading.Thread(target=fn, daemon=True).start()
+    while not stop.is_set():
+        try:
+            x, cam, t_cap, t0 = prep_q.get(timeout=0.2)
+        except pyqueue.Empty:
+            continue
+        t1 = time.time()                                  # device start: convert_ms below = convert + wait for the device, device_ms = card only
+        if dev_fn is None:
+            time.sleep(a.mock_device_ms / 1000.0); heads = mock_feats
+        else:
+            heads = dev_fn(x)
+        t2 = time.time()
+        busy[idx] += (t2 - t1)
+        put_until(out_q, (heads, cam, t_cap, t0, t1, t2))
+
+
 # ----------------------------------------------------------------------------------------------- card worker process
 def worker_proc(idx: int, env: dict, a, shm_name: str, free_q, job_q, res_q, ready, stop, busy,
                 feat_shm_name=None, feat_free_q=None, dec_q=None, dec_drops=None):
@@ -266,15 +333,17 @@ def worker_proc(idx: int, env: dict, a, shm_name: str, free_q, job_q, res_q, rea
                 time.sleep(3)
     ready.put(("card", idx))
     out, t_flush = [], time.time()
-    scale = np.float32(1.0 / 255.0)
+    if a.overlap and pool:
+        overlap_loop(idx, a, ring, free_q, job_q, stop, busy, dev_fn, mock_feats, feat_free_q, fviews, dec_q, dec_drops)
+        shm.close()
+        return
     while not stop.is_set():
         try:
             slot, cam, t_cap = job_q.get(timeout=0.2)
         except pyqueue.Empty:
             continue
         t0 = time.time()
-        x = (ring[slot].transpose(2, 0, 1).astype(np.float32) * scale).astype(np.float16)[None]
-        x = np.ascontiguousarray(x)
+        x = to_input(ring[slot], a.fast_convert)
         free_q.put(slot)                                   # frame copied out: ring slot can be reused
         t1 = time.time()
         if dev_fn is None:
@@ -647,6 +716,8 @@ def main() -> None:
     ap.add_argument("--warmup", type=float, default=8.0, help="seconds after cameras start, before measuring")
     ap.add_argument("--slo-ms", type=float, default=1000.0, help="end-to-end p95 limit")
     ap.add_argument("--max-drop", type=float, default=0.05, help="allowed fraction of frames not processed")
+    ap.add_argument("--overlap", type=int, choices=[0, 1], default=0, help="1 = software pipeline inside each card worker (convert N+1 and hand over N-1 while the card runs N); needs the decoder pool (--detector rtdetr)")
+    ap.add_argument("--fast-convert", action="store_true", help="uint8 -> FP16 by table lookup (same values as the numpy path, fewer passes)")
     ap.add_argument("--slots", type=int, default=8, help="frames buffered per card (shared memory; podman needs --shm-size>=1g for 8 cards)")
     ap.add_argument("--ff-threads", type=int, default=1, help="ffmpeg decoder threads per camera")
     ap.add_argument("--ff-filter-threads", type=int, default=0, help="ffmpeg filter threads per camera (0 = ffmpeg default)")
