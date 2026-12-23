@@ -85,6 +85,23 @@ class Pipe:
         self.cC = torch.compile(self.C, backend=a.backend, dynamic=False)
         self.t = {}
 
+    # The three stages separately, for software pipelining across frames (bench_server --overlap 2). Spyre is called only by run_a / run_c,
+    # which the caller must run on ONE thread; run_b is pure CPU and may run on another thread.
+    def run_a(self, x16):
+        with self.torch.no_grad():
+            oa = self.cA(x16)
+            return {k: v.detach().cpu() for k, v in zip(self.A.output_names, oa)}
+
+    def run_b(self, env):
+        with self.torch.no_grad():
+            ob = self.B(*[env[k].float() for k in self.B.input_names])
+        env.update({k: v for k, v in zip(self.B.output_names, ob)})
+
+    def run_c(self, env):
+        with self.torch.no_grad():
+            oc = self.cC(*[env[k].half().contiguous() for k in self.C.input_names])
+            return [t.detach().cpu().float().numpy() for t in oc]
+
     def __call__(self, x16):
         torch = self.torch
         t0 = time.perf_counter()

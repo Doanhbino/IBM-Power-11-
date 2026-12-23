@@ -194,7 +194,68 @@ def to_input(frame: np.ndarray, fast: bool) -> np.ndarray:
     return np.ascontiguousarray((frame.transpose(2, 0, 1).astype(np.float32) * np.float32(1.0 / 255.0)).astype(np.float16)[None])
 
 
-def overlap_loop(idx, a, ring, free_q, job_q, stop, busy, dev_fn, mock_feats, feat_free_q, fviews, dec_q, dec_drops):
+class _MockStages:
+    """Stand-in for the three RT-DETR stages (Spyre A, CPU AIFI, Spyre C), split like the measured 5.45 / 9.75 / 12.54 ms."""
+    def __init__(self, total_ms, feats):
+        self.t, self.feats = total_ms / 1000.0, feats
+    def run_a(self, x):
+        time.sleep(0.196 * self.t); return {}
+    def run_b(self, env):
+        time.sleep(0.351 * self.t)
+    def run_c(self, env):
+        time.sleep(0.451 * self.t); return self.feats
+
+
+class _PipeStages:
+    def __init__(self, torch, pipe):
+        self.torch, self.pipe = torch, pipe
+    def run_a(self, x):
+        return self.pipe.run_a(self.torch.from_numpy(x))
+    def run_b(self, env):
+        self.pipe.run_b(env)
+    def run_c(self, env):
+        return self.pipe.run_c(env)
+
+
+def device_pipelined(idx, a, stages, prep_q, out_q, stop, busy, put_until):
+    """Single device thread, software-pipelined across frames: A(N+1) is issued before C(N) so the card works while the CPU runs AIFI(N).
+    Only this thread calls Spyre (one call at a time, never concurrently). busy = card time only (A + C), not waiting for the CPU AIFI."""
+    import threading
+    from collections import deque
+    aifi_q = pyqueue.Queue()
+    def aifi():
+        while not stop.is_set():
+            try:
+                item = aifi_q.get(timeout=0.2)
+            except pyqueue.Empty:
+                continue
+            stages.run_b(item["env"]); item["done"].set()
+    threading.Thread(target=aifi, daemon=True).start()
+    pending = deque()
+    while not stop.is_set():
+        if len(pending) < a.overlap_depth:
+            try:
+                x, cam, t_cap, t0 = prep_q.get(timeout=0.0 if pending else 0.2)
+            except pyqueue.Empty:
+                x = None
+            if x is not None:
+                t1 = time.time(); env = stages.run_a(x); ta = time.time() - t1
+                item = {"env": env, "cam": cam, "t_cap": t_cap, "t0": t0, "t1": t1, "dev": ta, "done": threading.Event()}
+                pending.append(item); aifi_q.put(item)
+                continue
+        if not pending:
+            continue
+        item = pending[0]
+        while not item["done"].wait(0.2):
+            if stop.is_set():
+                return
+        tc = time.time(); heads = stages.run_c(item["env"]); t2 = time.time()
+        pending.popleft()
+        busy[idx] += item["dev"] + (t2 - tc)
+        put_until(out_q, (heads, item["cam"], item["t_cap"], item["t0"], item["t1"], t2))
+
+
+def overlap_loop(idx, a, ring, free_q, job_q, stop, busy, dev_fn, mock_feats, feat_free_q, fviews, dec_q, dec_drops, stages=None):
     """Software pipeline inside one card worker (decoder-pool mode): while the card runs frame N, a thread converts frame N+1 and another
     copies the result of frame N-1 to shared memory and hands it to the CPU decoder pool. Device calls stay on this thread only."""
     import threading
@@ -236,6 +297,9 @@ def overlap_loop(idx, a, ring, free_q, job_q, stop, busy, dev_fn, mock_feats, fe
 
     for fn in (prep, out):
         threading.Thread(target=fn, daemon=True).start()
+    if a.overlap == 2:
+        device_pipelined(idx, a, stages, prep_q, out_q, stop, busy, put_until)
+        return
     while not stop.is_set():
         try:
             x, cam, t_cap, t0 = prep_q.get(timeout=0.2)
@@ -334,7 +398,12 @@ def worker_proc(idx: int, env: dict, a, shm_name: str, free_q, job_q, res_q, rea
     ready.put(("card", idx))
     out, t_flush = [], time.time()
     if a.overlap and pool:
-        overlap_loop(idx, a, ring, free_q, job_q, stop, busy, dev_fn, mock_feats, feat_free_q, fviews, dec_q, dec_drops)
+        stages = None
+        if a.overlap == 2:
+            if a.detector != "rtdetr":
+                raise SystemExit("--overlap 2 is for --detector rtdetr (three-stage encoder)")
+            stages = _MockStages(a.mock_device_ms, mock_feats) if a.mock_device_ms is not None else _PipeStages(torch, pipe)
+        overlap_loop(idx, a, ring, free_q, job_q, stop, busy, dev_fn, mock_feats, feat_free_q, fviews, dec_q, dec_drops, stages)
         shm.close()
         return
     while not stop.is_set():
@@ -716,8 +785,9 @@ def main() -> None:
     ap.add_argument("--warmup", type=float, default=8.0, help="seconds after cameras start, before measuring")
     ap.add_argument("--slo-ms", type=float, default=1000.0, help="end-to-end p95 limit")
     ap.add_argument("--max-drop", type=float, default=0.05, help="allowed fraction of frames not processed")
-    ap.add_argument("--overlap", type=int, choices=[0, 1], default=0, help="1 = software pipeline inside each card worker (convert N+1 and hand over N-1 while the card runs N); needs the decoder pool (--detector rtdetr)")
-    ap.add_argument("--fast-convert", action="store_true", help="uint8 -> FP16 by table lookup (same values as the numpy path, fewer passes)")
+    ap.add_argument("--overlap", type=int, choices=[0, 1, 2], default=0, help="1 = convert N+1 and hand over N-1 while the card runs N; 2 = also run Spyre A(N+1) while the CPU does AIFI(N) (single device thread). Needs the decoder pool (--detector rtdetr)")
+    ap.add_argument("--overlap-depth", type=int, default=2, help="--overlap 2: frames between Spyre A and Spyre C at once (2 = A(N+1) before C(N))")
+    ap.add_argument("--fast-convert", action="store_true", help="EXPERIMENTAL, do not use with --overlap 1: uint8 -> FP16 by table lookup (same values). On the server (14 real cameras) it made the card workers much slower (77.6%% processed, 960 drops); suspected GIL contention, not verified")
     ap.add_argument("--slots", type=int, default=8, help="frames buffered per card (shared memory; podman needs --shm-size>=1g for 8 cards)")
     ap.add_argument("--ff-threads", type=int, default=1, help="ffmpeg decoder threads per camera")
     ap.add_argument("--ff-filter-threads", type=int, default=0, help="ffmpeg filter threads per camera (0 = ffmpeg default)")
